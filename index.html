@@ -101,6 +101,7 @@ nav button[aria-current=true]{color:var(--pink)}
 .seg button,.tog,.btn{height:48px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
 .seg button[aria-pressed=true]{background:var(--pc);border-color:var(--pc);color:#fff}
 .tog[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.tog[data-s=rem][aria-pressed=true]{background:var(--pink);border-color:var(--pink)}
 .btn svg,.tog svg{width:20px;height:20px}
 .btn.main{background:var(--pink);border-color:var(--pink);color:#fff}
 .btn.del{color:var(--red)}
@@ -200,7 +201,7 @@ function item(t,dragable){
  <button class="body" data-act="open"><span class="title">${esc(t.title)||'<i>Bez tytułu</i>'}</span>
  <span class="meta">${t.urgent?`<span class="tag red">${IC.bolt}Pilne</span>`:''}
  ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}
- <span>${PRIO[t.prio].n}</span>${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
+ <span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
  ${t.photo?`<img class="thumb" src="${url(t.photo)}" alt="" data-act="big">`:''}
  ${dragable?`<span class="handle" aria-label="Przeciągnij, aby zmienić kolejność">${IC.grip}</span>`:''}</li>`}
 function render(){
@@ -318,7 +319,8 @@ function drawSheet(){const t=cur;
   <div class="seg">${[1,2,3].map(p=>`<button data-s="prio" data-p="${p}" style="--pc:${PRIO[p].c}" aria-pressed="${t.prio===p}">${PRIO[p].n}</button>`).join('')}</div></div>
  <div class="f"><span>Termin</span><div class="row"><input type="date" id="s-due" value="${t.due}" aria-label="Data"><input type="time" id="s-time" value="${t.time}" aria-label="Godzina"></div>
   <div class="quick"><button data-s="d" data-n="0">Dziś</button><button data-s="d" data-n="1">Jutro</button><button data-s="d" data-n="7">Za tydzień</button><button data-s="d" data-n="-1">Bez terminu</button></div>
-  ${t.due?`<button class="btn" data-s="remind" style="margin-top:4px">${IC.bell}Przypomnij mi (kalendarz iPhone)</button><p class="hint" style="margin:0">Dodaje zadanie do kalendarza z dźwiękiem ${t.time?'o '+esc(t.time):'o 9:00'} – zadzwoni nawet przy zamkniętej apce.</p>`:''}</div>
+  ${t.due?`<button class="tog" data-s="rem" aria-pressed="${!!t.reminder}" style="margin-top:4px">${IC.bell}${t.reminder?'Przypomnienie włączone':'Włącz przypomnienie z dźwiękiem'}</button>
+  ${t.reminder?`<p class="hint" style="margin:0">Apka zapika ${t.time?'o '+esc(t.time):'o 9:00'}, gdy będzie otwarta. Żeby zadzwoniło też przy zamkniętej apce, dodaj do kalendarza:</p><button class="btn" data-s="remind">${IC.cal}Dodaj do kalendarza iPhone</button>`:''}`:''}</div>
  <label class="f"><span>Notatka</span><textarea id="s-note" rows="3" placeholder="Szczegóły, numer, adres…">${esc(t.note)}</textarea></label>
  <div class="f"><span>Zdjęcie i nagranie</span><div class="media">
   ${t.photo?`<div class="mrow"><img src="${url(t.photo)}" alt="Zdjęcie do zadania" data-s="big"><button class="x" data-s="rmPhoto" aria-label="Usuń zdjęcie">${IC.trash}</button></div>`:''}
@@ -340,6 +342,7 @@ $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeS
   case'rec':keep();if(sheetRec){sheetRec=false;stopRec();break}
    if(await startRec(blob=>{t.audio=blob;put(t);if(cur===t)drawSheet()})){sheetRec=true;drawSheet()}break;
   case'del':{const copy=t;closeSheet();del(copy.id);tasks=tasks.filter(x=>x!==copy);render();toast('Usunięto','Cofnij',()=>{tasks.push(copy);put(copy);render()});break}
+  case'rem':keep();t.reminder=!t.reminder;t.alerted=false;if(t.reminder){askNotif();const at=dueAt(t);if(at<=Date.now())t.alerted=true}drawSheet();break;
   case'remind':keep();put(t);askNotif();remind(t);break;
   case'doneT':keep();t.done=!t.done;t.doneAt=Date.now();closeSheet();break;
  }});
@@ -362,8 +365,8 @@ function beep(){try{if(!actx)return;[0,.25,.5].forEach(o=>{const g=actx.createGa
  const t0=actx.currentTime+o;g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.4,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.2);os.start(t0);os.stop(t0+.22)})}catch(e){}}
 function dueAt(t){if(!t.due)return 0;const [h,mi]=(t.time||'09:00').split(':').map(Number);const d=parse(t.due);d.setHours(h,mi,0,0);return d.getTime()}
 function check(){const now=Date.now();let late=0;
- for(const t of tasks){if(t.done||!t.due)continue;const at=dueAt(t);if(at<=now){late++;if(!t.alerted){t.alerted=true;put(t);
-  if(now-at<36e5*12){beep();toast('Termin: '+(t.title||'zadanie'),'Pokaż',()=>openSheet(t.id));
+ for(const t of tasks){if(t.done||!t.due)continue;const at=dueAt(t);if(at<=now){late++;if(t.reminder&&!t.alerted){t.alerted=true;put(t);
+  if(now-at<10*60000){beep();toast('Termin: '+(t.title||'zadanie'),'Pokaż',()=>openSheet(t.id));
    try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Wrzutki – termin',{body:t.title||'Zadanie',tag:t.id,icon:'icon-192.png'}))}catch(e){}}}}}
  try{if(navigator.setAppBadge){late?navigator.setAppBadge(late):navigator.clearAppBadge()}}catch(e){}
  if(view==='list')render()}
