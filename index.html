@@ -176,14 +176,21 @@ function nice(s,t){if(!s)return'';const diff=Math.round((parse(s)-parse(today())
  return w+(t?' '+t:'')}
 
 /* ---------- storage: IndexedDB, fallback to memory ---------- */
-let db=null;const mem=new Map();
-function openDB(){return new Promise(res=>{try{const r=indexedDB.open('wrzutki',1);
- r.onupgradeneeded=()=>r.result.createObjectStore('tasks',{keyPath:'id'});
- r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}})}
+let db=null;const mem=new Map();let dbFail=false;
+function openOnce(){return new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v)}};setTimeout(()=>fin(null),2500);
+ try{const r=indexedDB.open('wrzutki',1);
+ r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('tasks'))r.result.createObjectStore('tasks',{keyPath:'id'})};
+ r.onsuccess=()=>{const d=r.result;d.onclose=()=>{if(db===d)db=null};d.onversionchange=()=>{d.close();if(db===d)db=null};fin(d)};
+ r.onerror=()=>fin(null);r.onblocked=()=>{}}catch(e){fin(null)}})}
+async function openDB(){for(let i=0;i<4&&!db;i++){db=await openOnce();if(!db)await new Promise(r=>setTimeout(r,400*(i+1)))}dbFail=!db}
 function tx(mode){return db.transaction('tasks',mode).objectStore('tasks')}
-function all(){if(!db)return Promise.resolve([...mem.values()]);return new Promise(res=>{const r=tx('readonly').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>res([...mem.values()])})}
-function put(t){mem.set(t.id,t);if(!db)return;try{tx('readwrite').put(t)}catch(e){}}
-function del(id){mem.delete(id);if(!db)return;try{tx('readwrite').delete(id)}catch(e){}}
+function getAll(){return new Promise((res,rej)=>{try{const r=tx('readonly').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function all(){for(let i=0;i<3;i++){if(!db)await openDB();if(!db)break;try{return await getAll()}catch(e){db=null}}return null}
+const BK='wrzutki-kopia';
+function backup(){try{localStorage.setItem(BK,JSON.stringify([...mem.values()].map(t=>Object.assign({},t,{photo:null,audio:null,hadPhoto:!!t.photo||t.hadPhoto,hadAudio:!!t.audio||t.hadAudio}))))}catch(e){}}
+async function put(t){mem.set(t.id,t);backup();for(let i=0;i<2;i++){if(!db)await openDB();if(!db)return;try{tx('readwrite').put(t);return}catch(e){db=null}}}
+async function del(id){mem.delete(id);backup();for(let i=0;i<2;i++){if(!db)await openDB();if(!db)return;try{tx('readwrite').delete(id);return}catch(e){db=null}}}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 let tasks=[],view='list',filter='all',calMonth=new Date(),calDay=today(),urls=new Map();
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -372,7 +379,11 @@ function check(){const now=Date.now();let late=0;
  if(view==='list')render()}
 
 /* ---------- start ---------- */
-(async()=>{await openDB();tasks=await all();
+(async()=>{await openDB();let got=await all();
+ let bk=[];try{bk=JSON.parse(localStorage.getItem(BK)||'[]')}catch(e){}
+ if(!got){got=bk;if(bk.length)toast('Wczytano kopię zadań (bez zdjęć i nagrań). Zamknij i otwórz apkę, żeby wróciły w całości.')}
+ else{const ids=new Set(got.map(t=>t.id));const miss=bk.filter(t=>!ids.has(t.id)&&!t.done);if(miss.length){got=got.concat(miss);miss.forEach(t=>put(t))}}
+ tasks=got;tasks.forEach(t=>mem.set(t.id,t));if(tasks.length)backup();
  let seeded=false;try{seeded=localStorage.getItem('wrzutki-seed')}catch(e){}
  if(!tasks.length&&!seeded){
   [['Skierowania na badania okresowe odebrać',{urgent:true,prio:1,due:addDays(1),note:'Z kadr / od przełożonego'}],
