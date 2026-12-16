@@ -157,6 +157,7 @@ done:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2
 note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
 left:'<svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
 right:'<svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>',
+bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
 trash:'<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'
 };
 const PRIO={1:{n:'Wysoki',c:'#e5322d'},2:{n:'Średni',c:'#f59e0b'},3:{n:"Niski",c:"#64748b"}};
@@ -306,7 +307,7 @@ document.addEventListener('pointerup',endDrag);document.addEventListener('pointe
 let cur=null,isNew=false,sheetRec=false;
 function openSheet(id,fresh){cur=tasks.find(t=>t.id===id);isNew=!!fresh;drawSheet();$('#ov').classList.add('on');if(fresh)setTimeout(()=>$('#s-title')?.focus(),50)}
 function closeSheet(){if(sheetRec){stopRec();sheetRec=false}
- if(cur){cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();cur.due=$('#s-due').value;cur.time=$('#s-time').value;
+ if(cur){cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();if(cur.due!==$('#s-due').value||cur.time!==$('#s-time').value)cur.alerted=false;cur.due=$('#s-due').value;cur.time=$('#s-time').value;
   if(isNew&&!cur.title&&!cur.photo&&!cur.audio){del(cur.id);tasks=tasks.filter(t=>t!==cur)}else put(cur)}
  cur=null;$('#ov').classList.remove('on');render()}
 function drawSheet(){const t=cur;
@@ -316,7 +317,8 @@ function drawSheet(){const t=cur;
   <button class="tog" data-s="urgent" aria-pressed="${t.urgent}">${IC.bolt}${t.urgent?'Pilne!':'Oznacz jako pilne'}</button>
   <div class="seg">${[1,2,3].map(p=>`<button data-s="prio" data-p="${p}" style="--pc:${PRIO[p].c}" aria-pressed="${t.prio===p}">${PRIO[p].n}</button>`).join('')}</div></div>
  <div class="f"><span>Termin</span><div class="row"><input type="date" id="s-due" value="${t.due}" aria-label="Data"><input type="time" id="s-time" value="${t.time}" aria-label="Godzina"></div>
-  <div class="quick"><button data-s="d" data-n="0">Dziś</button><button data-s="d" data-n="1">Jutro</button><button data-s="d" data-n="7">Za tydzień</button><button data-s="d" data-n="-1">Bez terminu</button></div></div>
+  <div class="quick"><button data-s="d" data-n="0">Dziś</button><button data-s="d" data-n="1">Jutro</button><button data-s="d" data-n="7">Za tydzień</button><button data-s="d" data-n="-1">Bez terminu</button></div>
+  ${t.due?`<button class="btn" data-s="remind" style="margin-top:4px">${IC.bell}Przypomnij mi (kalendarz iPhone)</button><p class="hint" style="margin:0">Dodaje zadanie do kalendarza z dźwiękiem ${t.time?'o '+esc(t.time):'o 9:00'} – zadzwoni nawet przy zamkniętej apce.</p>`:''}</div>
  <label class="f"><span>Notatka</span><textarea id="s-note" rows="3" placeholder="Szczegóły, numer, adres…">${esc(t.note)}</textarea></label>
  <div class="f"><span>Zdjęcie i nagranie</span><div class="media">
   ${t.photo?`<div class="mrow"><img src="${url(t.photo)}" alt="Zdjęcie do zadania" data-s="big"><button class="x" data-s="rmPhoto" aria-label="Usuń zdjęcie">${IC.trash}</button></div>`:''}
@@ -325,12 +327,12 @@ function drawSheet(){const t=cur;
   <button class="btn" data-s="rec" id="s-rec">${sheetRec?IC.stop+'Zakończ':IC.mic+(t.audio?'Nagraj od nowa':'Nagraj głos')}</button></div></div></div>
  <div class="row" style="margin-top:8px"><button class="btn del" data-s="del">${IC.trash}Usuń</button><button class="btn main" data-s="doneT">${IC.check}${t.done?'Przywróć':'Zrobione'}</button></div>`}
 $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeSheet();
- const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{t.title=$('#s-title').value;t.note=$('#s-note').value;t.due=$('#s-due').value;t.time=$('#s-time').value};
+ const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{t.title=$('#s-title').value;t.note=$('#s-note').value;if(t.due!==$('#s-due').value||t.time!==$('#s-time').value)t.alerted=false;t.due=$('#s-due').value;t.time=$('#s-time').value};
  switch(b.dataset.s){
   case'close':closeSheet();break;
   case'urgent':keep();t.urgent=!t.urgent;drawSheet();break;
   case'prio':keep();t.prio=+b.dataset.p;drawSheet();break;
-  case'd':keep();t.due=+b.dataset.n<0?'':addDays(+b.dataset.n);if(!t.due)t.time='';drawSheet();break;
+  case'd':keep();t.alerted=false;t.due=+b.dataset.n<0?'':addDays(+b.dataset.n);if(!t.due)t.time='';drawSheet();break;
   case'photo':keep();put(t);photoTarget=t.id;$('#photoIn').click();break;
   case'rmPhoto':keep();t.photo=null;drawSheet();break;
   case'rmAudio':keep();t.audio=null;drawSheet();break;
@@ -338,9 +340,33 @@ $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeS
   case'rec':keep();if(sheetRec){sheetRec=false;stopRec();break}
    if(await startRec(blob=>{t.audio=blob;put(t);if(cur===t)drawSheet()})){sheetRec=true;drawSheet()}break;
   case'del':{const copy=t;closeSheet();del(copy.id);tasks=tasks.filter(x=>x!==copy);render();toast('Usunięto','Cofnij',()=>{tasks.push(copy);put(copy);render()});break}
+  case'remind':keep();put(t);askNotif();remind(t);break;
   case'doneT':keep();t.done=!t.done;t.doneAt=Date.now();closeSheet();break;
  }});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#big').classList.contains('on'))$('#big').classList.remove('on');else if(cur)closeSheet()}});
+
+/* ---------- reminders ---------- */
+function icsDate(d){return d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+'T'+pad(d.getUTCHours())+pad(d.getUTCMinutes())+'00Z'}
+function icsTxt(x){return String(x||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m)}
+function remind(t){
+ const [h,mi]=(t.time||'09:00').split(':').map(Number);const st=parse(t.due);st.setHours(h,mi,0,0);const en=new Date(st.getTime()+15*60000);
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Wrzutki//PL','BEGIN:VEVENT','UID:'+t.id+'@wrzutki','DTSTAMP:'+icsDate(new Date()),
+  'DTSTART:'+icsDate(st),'DTEND:'+icsDate(en),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Wrzutki'),
+  'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsTxt(t.title||'Zadanie'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.target='_blank';document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+ toast('Stuknij „Dodaj do kalendarza”, gdy iPhone zapyta')}
+function askNotif(){try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
+let actx=null;document.addEventListener('pointerdown',()=>{try{if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)()}if(actx.state==='suspended')actx.resume()}catch(e){}},{passive:true});
+function beep(){try{if(!actx)return;[0,.25,.5].forEach(o=>{const g=actx.createGain(),os=actx.createOscillator();os.frequency.value=880;os.connect(g);g.connect(actx.destination);
+ const t0=actx.currentTime+o;g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.4,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.2);os.start(t0);os.stop(t0+.22)})}catch(e){}}
+function dueAt(t){if(!t.due)return 0;const [h,mi]=(t.time||'09:00').split(':').map(Number);const d=parse(t.due);d.setHours(h,mi,0,0);return d.getTime()}
+function check(){const now=Date.now();let late=0;
+ for(const t of tasks){if(t.done||!t.due)continue;const at=dueAt(t);if(at<=now){late++;if(!t.alerted){t.alerted=true;put(t);
+  if(now-at<36e5*12){beep();toast('Termin: '+(t.title||'zadanie'),'Pokaż',()=>openSheet(t.id));
+   try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Wrzutki – termin',{body:t.title||'Zadanie',tag:t.id,icon:'icon-192.png'}))}catch(e){}}}}}
+ try{if(navigator.setAppBadge){late?navigator.setAppBadge(late):navigator.clearAppBadge()}}catch(e){}
+ if(view==='list')render()}
 
 /* ---------- start ---------- */
 (async()=>{await openDB();tasks=await all();
@@ -352,7 +378,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#big').classL
    ['Oddać książki do biblioteki',{prio:2,due:addDays(-1)}]
   ].reverse().forEach(([title,o])=>newTask(Object.assign({title,sample:true},o)));
   try{localStorage.setItem('wrzutki-seed','1')}catch(e){}}
- render()})();
+ render();check();setInterval(check,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})})();
 try{if('serviceWorker'in navigator&&location.protocol==='https:'&&!location.hostname.endsWith('claude.ai')&&!location.hostname.includes('claudeusercontent'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
