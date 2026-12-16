@@ -30,6 +30,7 @@ header{background:var(--pink);color:#fff;padding:14px 16px 18px}
 header .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 h1{font:700 38px/1 Caveat,cursive;margin:0}
 .count{font-weight:600;font-size:14px;opacity:.95}
+.tr{display:flex;align-items:center;gap:10px}.kb{height:36px;padding:0 12px;border-radius:18px;background:rgba(255,255,255,.22);color:#fff;font-weight:600;font-size:14px}
 .add{display:flex;gap:8px;margin-top:12px}
 .add input{flex:1;height:50px;border-radius:14px;border:0;padding:0 14px;font-size:17px;background:#fff;color:#1d1b1e}
 .add input::placeholder{color:#9a9298}
@@ -124,7 +125,7 @@ nav button[aria-current=true]{color:var(--pink)}
 </head>
 <body>
 <header>
-  <div class="top"><h1>Wrzutki</h1><span class="count" id="count"></span></div>
+  <div class="top"><h1>Wrzutki</h1><span class="tr"><span class="count" id="count"></span><button type="button" class="kb" id="kopia">Kopia</button></span></div>
   <form class="add" id="addf">
     <input id="q" placeholder="Co trzeba zrobić?" autocomplete="off" enterkeyhint="done" aria-label="Nowa wrzutka">
     <button type="button" class="ib" id="mic" aria-label="Nagraj notatkę głosową"></button>
@@ -141,6 +142,7 @@ nav button[aria-current=true]{color:var(--pink)}
 <div class="toast" id="toast"><span></span><button type="button"></button></div>
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="audioIn" accept="audio/*" hidden>
+<input type="file" id="restoreIn" accept=".json,application/json,text/plain" hidden>
 
 <script>
 {
@@ -377,6 +379,34 @@ function check(){const now=Date.now();let late=0;
    try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Wrzutki – termin',{body:t.title||'Zadanie',tag:t.id,icon:'icon-192.png'}))}catch(e){}}}}}
  try{if(navigator.setAppBadge){late?navigator.setAppBadge(late):navigator.clearAppBadge()}}catch(e){}
  if(view==='list')render()}
+
+/* ---------- backup ---------- */
+const b64=b=>new Promise(r=>{if(!b)return r(null);const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r(null);f.readAsDataURL(b)});
+const unb64=async u=>{if(!u)return null;try{return await (await fetch(u)).blob()}catch(e){return null}};
+function backupSheet(){cur=null;$('#sheet').innerHTML=`<h2>Kopia zapasowa<button data-k="close">Zamknij</button></h2>
+ <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też zdjęcia i nagrania. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
+ <div class="f"><button class="btn main" data-k="save">${IC.done}Zapisz kopię</button></div>
+ <div class="f"><button class="btn" data-k="load">Przywróć z kopii</button><span class="hint" style="margin:0">Dodaje zadania z pliku kopii. Nic nie kasuje.</span></div>
+ <div class="f"><button class="btn" data-k="text">Wyślij listę jako tekst (Notatki)</button></div>`;$('#ov').classList.add('on')}
+$('#kopia').onclick=backupSheet;
+async function share(file,text){try{if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Wrzutki – kopia'});return true}
+ if(text&&navigator.share){await navigator.share({text});return true}}catch(e){if(e&&e.name==='AbortError')return true}return false}
+$('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k]');if(!b)return;
+ switch(b.dataset.k){
+  case'close':$('#ov').classList.remove('on');break;
+  case'save':{b.disabled=true;const data=[];for(const t of tasks)data.push(Object.assign({},t,{photo:await b64(t.photo),audio:await b64(t.audio)}));b.disabled=false;
+   const d=new Date(),name='wrzutki-kopia-'+ymd(d)+'.json';const file=new File([JSON.stringify({app:'wrzutki',v:1,saved:Date.now(),tasks:data})],name,{type:'application/json'});
+   if(!(await share(file))){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),3000)}
+   try{localStorage.setItem('wrzutki-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
+  case'load':$('#restoreIn').click();break;
+  case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.note?'\n   '+t.note:''));
+   const txt='Wrzutki '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
+ }});
+$('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());const list=Array.isArray(j)?j:j.tasks;if(!Array.isArray(list))throw 0;let n=0;
+  for(const r of list){if(!r||!r.id)continue;const t=Object.assign({},r,{photo:await unb64(r.photo),audio:await unb64(r.audio)});
+   const i=tasks.findIndex(x=>x.id===t.id);if(i>=0)tasks[i]=t;else{tasks.push(t);n++}put(t)}
+  $('#ov').classList.remove('on');render();toast('Przywrócono. Nowych zadań: '+n)}catch(err){toast('To nie jest plik kopii Wrzutek')}};
 
 /* ---------- start ---------- */
 (async()=>{await openDB();let got=await all();
