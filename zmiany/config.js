@@ -3,6 +3,6 @@
 // Po założeniu darmowej bazy Supabase wpisz tu adres projektu i klucz "publishable" (albo "anon public").
 // Ten klucz jest publiczny z założenia – bez osobistego kodu nikt nie zobaczy zadań.
 window.ZMIANY = {
-  supabaseUrl: "",   // np. "https://abcdefgh.supabase.co"
-  supabaseKey: ""    // np. "sb_publishable_..."
+  supabaseUrl: "https://psseywbtjxiaupsgixgp.supabase.co",
+  supabaseKey: "sb_publishable_szDNgRjNkAW4kzCh7h1PNw_-XD9Z7j_"
 };
