@@ -60,7 +60,11 @@ main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
 .tag.red{background:var(--red);color:#fff}
 .tag.late{color:var(--red)}
 .thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;align-self:center;margin-right:4px}
-.handle{width:46px;flex:none;display:grid;place-items:center;color:var(--mute);touch-action:none;cursor:grab}
+.handle{width:46px;flex:none;display:grid;place-items:center;color:var(--mute);touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.handle.hold svg{transform:scale(1.25);color:var(--ink);transition:transform .35s}
+.t.drag .handle{color:var(--ink)}
+.t.drag,.t.drag *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#hap{position:fixed;left:-99px;top:0;opacity:0;pointer-events:none}
 .handle svg{width:22px;height:22px}
 .empty{text-align:center;color:var(--mute);padding:40px 16px}
 .empty b{display:block;font:700 30px Caveat,cursive;color:var(--ink)}
@@ -297,21 +301,37 @@ document.addEventListener('click',e=>{
  }});
 $('#big').onclick=()=>$('#big').classList.remove('on');
 
-/* ---------- drag to reorder ---------- */
-let dg=null;
-document.addEventListener('pointerdown',e=>{const h=e.target.closest('.handle');if(!h)return;e.preventDefault();
- const li=h.closest('.t');li.classList.add('drag');dg={li,y:e.clientY,off:0,top:li.getBoundingClientRect().top};h.setPointerCapture(e.pointerId)});
-document.addEventListener('pointermove',e=>{if(!dg)return;e.preventDefault();const{li}=dg;
- const want=dg.top+(e.clientY-dg.y);const r=li.getBoundingClientRect();const nat=r.top-dg.off;
+/* ---------- drag to reorder (start after a short hold) ---------- */
+const HOLD=400,SLOP=10;let dg=null,hold=null;
+function buzz(){try{if(navigator.vibrate){navigator.vibrate(15);return}
+ let l=$('#hap');if(!l){l=document.createElement('label');l.id='hap';l.innerHTML='<input type="checkbox" switch>';document.body.appendChild(l)}l.click()}catch(e){}}
+function startDrag(h,y){const li=h.closest('.t');if(!li)return;h.classList.remove('hold');
+ li.classList.add('drag');dg={li,y,off:0,top:li.getBoundingClientRect().top};li.style.transform='scale(1.03)';buzz()}
+function moveDrag(y){const{li}=dg;
+ const want=dg.top+(y-dg.y);const r=li.getBoundingClientRect();
  const p=li.previousElementSibling,n=li.nextElementSibling;
+ li.style.transform='';
  if(p){const pr=p.getBoundingClientRect();if(want<pr.top+pr.height/2)li.parentNode.insertBefore(li,p)}
  if(n){const nr=n.getBoundingClientRect();if(want+r.height>nr.top+nr.height/2)li.parentNode.insertBefore(n,li)}
- li.style.transform='';const nat2=li.getBoundingClientRect().top;dg.off=want-nat2;li.style.transform=`translateY(${dg.off}px)`;
- const y=e.clientY;if(y<90)scrollBy(0,-8);else if(y>innerHeight-110)scrollBy(0,8)},{passive:false});
-function endDrag(){if(!dg)return;const{li}=dg;li.classList.remove('drag');li.style.transform='';dg=null;
+ const nat2=li.getBoundingClientRect().top;dg.off=want-nat2;li.style.transform=`translateY(${dg.off}px) scale(1.03)`;
+ if(y<90)scrollBy(0,-8);else if(y>innerHeight-110)scrollBy(0,8)}
+function cancelHold(){if(!hold)return;clearTimeout(hold.t);hold.h.classList.remove('hold');hold=null}
+function endDrag(){cancelHold();if(!dg)return;const{li}=dg;li.classList.remove('drag');li.style.transform='';dg=null;
  const ids=[...li.parentNode.children].map(x=>x.dataset.id);const vis=ids.map(id=>tasks.find(t=>t.id===id));
  const orders=vis.map(t=>t.order).sort((a,b)=>a-b);vis.forEach((t,i)=>{t.order=orders[i];put(t)})}
-document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+/* finger: hold still ~0.4 s on the dots, then drag; moving earlier just scrolls the list */
+document.addEventListener('touchstart',e=>{if(e.touches.length>1){cancelHold();return}const h=e.target.closest('.handle');if(!h)return;
+ const t=e.touches[0];cancelHold();h.classList.add('hold');
+ hold={h,x:t.clientX,y:t.clientY,t:setTimeout(()=>{const H=hold;hold=null;if(H)startDrag(H.h,H.y)},HOLD)}},{passive:true});
+document.addEventListener('touchmove',e=>{const t=e.touches[0];
+ if(dg){e.preventDefault();moveDrag(t.clientY);return}
+ if(hold&&(Math.abs(t.clientX-hold.x)>SLOP||Math.abs(t.clientY-hold.y)>SLOP))cancelHold()},{passive:false});
+document.addEventListener('touchend',endDrag);document.addEventListener('touchcancel',endDrag);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.handle')||dg)e.preventDefault()});
+/* mouse (computer): drag right away */
+document.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const h=e.target.closest('.handle');if(!h)return;e.preventDefault();startDrag(h,e.clientY)});
+document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&dg)moveDrag(e.clientY)});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')endDrag()});
 
 /* ---------- edit sheet ---------- */
 let cur=null,isNew=false,sheetRec=false;
