@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Zmiany</title>
+<title>Wrzutki Zmiana</title>
 <meta name="claude:search" content="Wspólna lista zadań dla trzech kierowników zmian: przekazanie zadań między 1., 2. i 3. zmianą. Każdy widzi, kto i kiedy dodał lub zamknął zadanie. Zielono-morski nagłówek na jasnym tle, widok listy, kalendarza i zrobionych.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Zmiany">
+<meta name="apple-mobile-web-app-title" content="Wrzutki Zmiana">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -28,13 +28,13 @@ button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 header{background:var(--pink);color:#fff;padding:14px 16px 18px}
 header .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-h1{font:700 38px/1 Caveat,cursive;margin:0}
+h1{font:700 38px/1 Caveat,cursive;margin:0;white-space:nowrap}h1 .sub{font-size:28px;opacity:.85}
 .tl{display:flex;align-items:center;gap:6px}
 .ver{height:28px;min-width:28px;padding:0 8px;border-radius:14px;color:#fff;opacity:.7;font-size:12px;font-weight:600;position:relative}
 .ver.dot::after{content:'';position:absolute;top:3px;right:2px;width:8px;height:8px;border-radius:50%;background:#fff}
 .nw{margin:0 0 16px}.nw h3{margin:0 0 6px;font-size:15px}.nw h3 span{color:var(--mute);font-weight:500}
 .nw ul{margin:0;padding-left:20px;display:grid;gap:4px;font-size:15px}
-.count{font-weight:600;font-size:14px;opacity:.95}
+.count{font-weight:600;font-size:14px;opacity:.95;white-space:nowrap}
 .tr{display:flex;align-items:center;gap:10px}.kb{height:36px;padding:0 12px;border-radius:18px;background:rgba(255,255,255,.22);color:#fff;font-weight:600;font-size:14px}
 .add{display:flex;gap:8px;margin-top:12px}
 .add input{flex:1;height:50px;border-radius:14px;border:0;padding:0 14px;font-size:17px;background:#fff;color:#1d1b1e}
@@ -160,7 +160,7 @@ nav button[aria-current=true]{color:var(--pink)}
 </head>
 <body>
 <header>
-  <div class="top"><span class="tl"><h1>Zmiany</h1><button type="button" class="ver" id="ver" aria-label="Co nowego w apce"></button></span><span class="tr"><span class="count" id="count"></span><button type="button" class="kb" id="kopia">Więcej</button></span></div>
+  <div class="top"><span class="tl"><h1>Wrzutki <span class="sub">Zmiana</span></h1><button type="button" class="ver" id="ver" aria-label="Co nowego w apce"></button></span><span class="tr"><span class="count" id="count"></span><button type="button" class="kb" id="kopia">Więcej</button></span></div>
   <div class="who" id="who"></div>
   <form class="add" id="addf">
     <input id="q" placeholder="Co trzeba zrobić?" autocomplete="off" enterkeyhint="done" aria-label="Nowe zadanie">
@@ -310,7 +310,7 @@ function summary(){if(!sumDue||!ME)return;sumDue=false;
  setTimeout(()=>toast('Od Twojej ostatniej zmiany: '+nw+' nowe, '+zam+' zamknięte',nw?'Pokaż nowe':'',()=>{filter='nowe';view='list';render();scrollTo(0,0)},9000),900)}
 /* login */
 function showLogin(msg){const el=$('#login');
- el.innerHTML=`<h1>Zmiany</h1><p>Wspólna lista zadań dla kierowników 1., 2. i 3. zmiany. Co wpiszesz, widzą pozostali.</p>`+
+ el.innerHTML=`<h1>Wrzutki Zmiana</h1><p>Wspólna lista zadań dla kierowników 1., 2. i 3. zmiany. Co wpiszesz, widzą pozostali.</p>`+
  (DEMO?`<p><b>Wersja pokazowa.</b> Wybierz, kim jesteś. Dane zapisują się tylko w tej przeglądarce. Później zmienisz osobę w „Więcej” i zobaczysz, jak wygląda przekazanie zmiany.</p>${DEMO_OS.map((o,i)=>`<button type="button" class="btn main" data-o="${i}">${esc(o.imie)} – ${o.zmiana}. zmiana</button>`).join('')}`
  :`<input id="kod" placeholder="Twój kod" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Twój kod"><button type="button" class="btn main" id="wejdz">Wejdź</button><p class="err" id="lerr">${esc(msg||'')}</p><p>Kod dostajesz od Marcina. Wpisujesz go tylko raz na tym telefonie.</p>`);
  el.classList.add('on');
@@ -576,8 +576,8 @@ function rrule(t){const r=t.rep;if(!r)return[];const B=['SU','MO','TU','WE','TH'
  return['RRULE:FREQ=WEEKLY;BYDAY='+WK.filter(d=>(r.d||[]).includes(d)).map(d=>B[d]).join(',')]}
 function remind(t){
  const [h,mi]=(t.time||'09:00').split(':').map(Number);const st=parse(t.due);st.setHours(h,mi,0,0);const en=new Date(st.getTime()+15*60000);
- const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Zmiany//PL','BEGIN:VEVENT','UID:'+t.id+'@zmiany','DTSTAMP:'+icsDate(new Date()),
-  ...(t.rep?['DTSTART:'+icsLoc(st),'DTEND:'+icsLoc(en)]:['DTSTART:'+icsDate(st),'DTEND:'+icsDate(en)]),...rrule(t),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Zmiany'),
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//WrzutkiZmiana//PL','BEGIN:VEVENT','UID:'+t.id+'@zmiany','DTSTAMP:'+icsDate(new Date()),
+  ...(t.rep?['DTSTART:'+icsLoc(st),'DTEND:'+icsLoc(en)]:['DTSTART:'+icsDate(st),'DTEND:'+icsDate(en)]),...rrule(t),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Wrzutki Zmiana'),
   'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsTxt(t.title||'Zadanie'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.target='_blank';document.body.appendChild(a);a.click();
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
@@ -590,7 +590,7 @@ function dueAt(t){if(!t.due)return 0;const [h,mi]=(t.time||'09:00').split(':').m
 function check(){const now=Date.now();let late=0;if(!document.hidden)markSeen();
  for(const t of tasks){if(t.done||!t.due)continue;const at=dueAt(t);if(at<=now){late++;if(t.reminder&&!t.alerted){t.alerted=true;putLocal(t);
   if(now-at<10*60000){beep();toast('Termin: '+(t.title||'zadanie'),'Pokaż',()=>openSheet(t.id));
-   try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Zmiany – termin',{body:t.title||'Zadanie',tag:t.id,icon:'icon-192.png'}))}catch(e){}}}}}
+   try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Wrzutki Zmiana – termin',{body:t.title||'Zadanie',tag:t.id,icon:'icon-192.png'}))}catch(e){}}}}}
  try{if(navigator.setAppBadge){late?navigator.setAppBadge(late):navigator.clearAppBadge()}}catch(e){}
  if(view==='list')render()}
 
@@ -606,7 +606,7 @@ function backupSheet(){cur=null;$('#sheet').innerHTML=`<h2>Więcej<button data-k
  <div class="f"><button class="btn" data-k="load">Przywróć z kopii</button><span class="hint" style="margin:0">Dodaje zadania z pliku kopii. Nic nie kasuje.</span></div>
  <div class="f"><button class="btn" data-k="text">Wyślij listę jako tekst (Notatki)</button></div>`;$('#ov').classList.add('on')}
 $('#kopia').onclick=backupSheet;
-async function share(file,text){try{if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Zmiany – kopia'});return true}
+async function share(file,text){try{if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Wrzutki Zmiana – kopia'});return true}
  if(text&&navigator.share){await navigator.share({text});return true}}catch(e){if(e&&e.name==='AbortError')return true}return false}
 $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k]');if(!b)return;
  switch(b.dataset.k){
@@ -619,7 +619,7 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k
    try{localStorage.setItem('zmiany-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
   case'load':$('#restoreIn').click();break;
   case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.rep?' ('+repLabel(t.rep).toLowerCase()+')':'')+(t.note?'\n   '+t.note:''));
-   const txt='Zmiany '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
+   const txt='Wrzutki Zmiana '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
  }});
 $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const j=JSON.parse(await f.text());const list=Array.isArray(j)?j:j.tasks;if(!Array.isArray(list))throw 0;let n=0;$('#ov').classList.remove('on');toast('Wczytuję…');
@@ -631,7 +631,7 @@ $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=1,NK='zmiany-nowosci-widziane';let NOWOSCI=null;
+const NV=2,NK='zmiany-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
