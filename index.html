@@ -43,7 +43,13 @@ h1{font:700 38px/1 Caveat,cursive;margin:0}
 .chip{flex:none;height:36px;padding:0 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);font-size:15px;font-weight:500}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
-.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px;position:relative}
+.swbg{position:absolute;left:0;right:0;border-radius:14px;background:var(--green);color:#fff;display:flex;align-items:center;padding:0 20px;font-weight:700;font-size:16px;gap:6px;pointer-events:none}
+.swbg.r{justify-content:flex-end}
+.swbg.far{filter:brightness(1.1)}
+.swbg svg{width:20px;height:20px}
+.t.sw{z-index:2;transition:none}
+.t.fly{transition:transform .22s ease-in,opacity .22s}
 .t{display:flex;align-items:stretch;background:var(--card);border-radius:14px;border:1px solid var(--line);position:relative;overflow:hidden;touch-action:pan-y}
 .t::before{content:"";width:6px;flex:none;background:var(--pc)}
 .t.urgent{border-color:var(--red)}
@@ -52,7 +58,7 @@ main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
 .chk span{width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center}
 .t.done .chk span{background:var(--green);border-color:var(--green);color:#fff}
 .t.done .title{text-decoration:line-through;color:var(--mute)}
-.body{flex:1;padding:12px 4px 12px 0;text-align:left;display:grid;gap:4px}
+.body{flex:1;padding:12px 4px 12px 12px;text-align:left;display:grid;gap:4px}
 .title{font-size:17px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
 .tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;background:var(--bg);font-weight:600}
@@ -210,7 +216,6 @@ function match(t){if(filter==='today')return t.due&&t.due<=today();if(filter==='
 function item(t,dragable){
  const late=t.due&&!t.done&&t.due<today();
  return `<li class="t${t.urgent?' urgent':''}${t.done?' done':''}" data-id="${t.id}" style="--pc:${PRIO[t.prio].c}">
- <button class="chk" data-act="chk" aria-label="${t.done?'Przywróć':'Zrobione'}"><span>${t.done?IC.check:''}</span></button>
  <button class="body" data-act="open"><span class="title">${esc(t.title)||'<i>Bez tytułu</i>'}</span>
  <span class="meta">${t.urgent?`<span class="tag red">${IC.bolt}Pilne</span>`:''}
  ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}
@@ -230,7 +235,7 @@ function render(){
   h+=l.length?`<ul class="list" id="ul">${l.map(t=>item(t,true)).join('')}</ul>`:`<div class="empty"><b>Nic tu nie ma</b>Wpisz wrzutkę u góry albo nagraj ją głosem.</div>`;
  }else if(view==='done'){
   const l=tasks.filter(t=>t.done).sort((a,b)=>b.doneAt-a.doneAt);
-  h=l.length?`<ul class="list">${l.map(t=>item(t,false)).join('')}</ul>`:`<div class="empty"><b>Jeszcze nic</b>Odhaczone zadania trafią tutaj.</div>`;
+  h=l.length?`<ul class="list">${l.map(t=>item(t,false)).join('')}</ul>`:`<div class="empty"><b>Jeszcze nic</b>Przesuń zadanie palcem w bok, a trafi tutaj.</div>`;
  }else h=calendar();
  $('#main').innerHTML=h;
 }
@@ -332,6 +337,36 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('.handle')||dg)e
 document.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const h=e.target.closest('.handle');if(!h)return;e.preventDefault();startDrag(h,e.clientY)});
 document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&dg)moveDrag(e.clientY)});
 document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')endDrag()});
+
+/* ---------- swipe a card sideways = done (or restore in "Zrobione") ---------- */
+let sw=null,swClick=0;
+document.addEventListener('touchstart',e=>{if(e.touches.length>1){swReset();return}
+ const li=e.target.closest('.t');if(!li||e.target.closest('.handle')||!li.parentNode.classList.contains('list'))return;
+ const t=e.touches[0];sw={li,x:t.clientX,y:t.clientY,dx:0,on:false,bg:null,far:false}},{passive:true});
+document.addEventListener('touchmove',e=>{if(!sw||dg)return;const t=e.touches[0];const dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+ if(!sw.on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){sw=null;return}
+  if(Math.abs(dx)<14||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  sw.on=true;sw.x+=dx>0?14:-14;sw.li.classList.add('sw');
+  const bg=document.createElement('div');bg.className='swbg';bg.style.top=sw.li.offsetTop+'px';bg.style.height=sw.li.offsetHeight+'px';
+  sw.li.parentNode.insertBefore(bg,sw.li);sw.bg=bg}
+ e.preventDefault();sw.dx=t.clientX-sw.x;sw.li.style.transform=`translateX(${sw.dx}px)`;
+ const done=tasks.find(x=>x.id===sw.li.dataset.id)?.done;const lab=done?'Przywróć':'Zrobione';
+ sw.bg.className='swbg'+(sw.dx<0?' r':'');sw.bg.innerHTML=sw.dx<0?lab+IC.check:IC.check+lab;
+ const far=Math.abs(sw.dx)>swLimit(sw.li);if(far!==sw.far){sw.far=far;if(far)buzz()}sw.bg.classList.toggle('far',far);
+ sw.li.style.opacity=far?.75:1},{passive:false});
+function swLimit(li){return Math.min(140,li.offsetWidth*.35)}
+function swReset(){if(!sw)return;const{li,bg}=sw;li.classList.remove('sw');li.style.transform='';li.style.opacity='';bg&&bg.remove();sw=null}
+function swEnd(){if(!sw)return;if(!sw.on){sw=null;return}swClick=Date.now();
+ const{li,dx}=sw;const t=tasks.find(x=>x.id===li.dataset.id);
+ if(!t||Math.abs(dx)<=swLimit(li)){li.classList.add('fly');swReset();setTimeout(()=>li.classList.remove('fly'),250);return}
+ li.classList.add('fly');li.style.transform=`translateX(${dx>0?'':'-'}110%)`;li.style.opacity=0;const s=sw;sw=null;
+ setTimeout(()=>{s.bg&&s.bg.remove();t.done=!t.done;t.doneAt=Date.now();save(t);
+  if(t.done)toast('Zrobione: '+(t.title||'zadanie'),'Cofnij',()=>{t.done=false;save(t)});
+  else toast('Przywrócono: '+(t.title||'zadanie'),'Cofnij',()=>{t.done=true;save(t)})},220)}
+document.addEventListener('touchend',swEnd);document.addEventListener('touchcancel',()=>{swReset()});
+document.addEventListener('click',e=>{if(Date.now()-swClick<400&&e.target.closest('.t')){e.stopPropagation();e.preventDefault()}},true);
+try{if(!localStorage.getItem('wrzutki-podpowiedz-przesun')){localStorage.setItem('wrzutki-podpowiedz-przesun','1');
+ setTimeout(()=>toast('Nowość: żeby odhaczyć zadanie, przesuń je palcem w bok'),1500)}}catch(e){}
 
 /* ---------- edit sheet ---------- */
 let cur=null,isNew=false,sheetRec=false;
