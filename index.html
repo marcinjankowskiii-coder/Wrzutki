@@ -118,6 +118,9 @@ nav button[aria-current=true]{color:var(--pink)}
 .btn.del{color:var(--red)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 .quick button{height:36px;padding:0 12px;border-radius:18px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:500}
+.quick button[aria-pressed=true],.wd button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#fff}
+.wd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wd button{height:40px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600}
 .media{display:grid;gap:8px}
 .media img{width:100%;max-height:260px;object-fit:cover;border-radius:12px}
 .media audio{width:100%}
@@ -175,6 +178,7 @@ done:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2
 note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
 left:'<svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
 right:'<svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>',
+rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>',
 bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
 trash:'<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'
 };
@@ -215,6 +219,24 @@ function url(b){if(!b)return'';if(!urls.has(b))urls.set(b,URL.createObjectURL(b)
 function newTask(o){const min=Math.min(0,...tasks.map(t=>t.order));const t=Object.assign({id:uid(),title:'',note:'',due:'',time:'',urgent:false,prio:2,photo:null,audio:null,done:false,doneAt:0,order:min-1,created:Date.now()},o);tasks.push(t);put(t);return t}
 function save(t){put(t);render()}
 
+/* ---------- repeating tasks ---------- */
+const RN={day:'Codziennie',week:'Co tydzień',month:'Co miesiąc'};
+const WK=[1,2,3,4,5,6,0];
+function repLabel(r){if(!r)return'';if(r.t==='days'){const o=WK.filter(d=>(r.d||[]).includes(d));
+ if(o.length===7)return'Codziennie';if(o.join()==='1,2,3,4,5')return'Pn–pt';return o.map(d=>DN[d]).join(', ')}return RN[r.t]||''}
+function nextDue(t){const r=t.rep;let d=parse(t.due||today());
+ const step=()=>{if(r.t==='day')d.setDate(d.getDate()+1);else if(r.t==='week')d.setDate(d.getDate()+7);
+  else if(r.t==='days'){const ds=r.d&&r.d.length?r.d:[d.getDay()];do d.setDate(d.getDate()+1);while(!ds.includes(d.getDay()))}
+  else{const md=r.md||d.getDate(),y=d.getFullYear(),m=d.getMonth()+1;d=new Date(y,m,Math.min(md,new Date(y,m+1,0).getDate()))}};
+ step();const td=today();for(let g=0;ymd(d)<=td&&g<2000;g++)step();return ymd(d)}
+/* mark done; a repeating task gets its next copy right away (returns it) */
+function setDone(t,v){t.done=v;t.doneAt=Date.now();
+ if(!v||!t.rep||(t.nextId&&tasks.some(x=>x.id===t.nextId)))return null;
+ const n=newTask({title:t.title,note:t.note,urgent:t.urgent,prio:t.prio,time:t.time,reminder:!!t.reminder,rep:JSON.parse(JSON.stringify(t.rep)),photo:t.photo,audio:t.audio,due:nextDue(t),order:t.order});
+ t.nextId=n.id;put(t);return n}
+function doneToast(t,n){toast('Zrobione: '+(t.title||'zadanie')+(n?'. Następne: '+nice(n.due,n.time):''),'Cofnij',()=>{t.done=false;
+ if(n&&!n.done){del(n.id);tasks=tasks.filter(x=>x!==n);t.nextId=null}save(t)})}
+
 /* ---------- rendering ---------- */
 const FILTERS=[['all','Wszystkie'],['today','Na dziś'],['urgent','Pilne'],['high','Ważne']];
 function match(t){if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
@@ -223,7 +245,7 @@ function item(t,dragable){
  return `<li class="t${t.urgent?' urgent':''}${t.done?' done':''}" data-id="${t.id}" style="--pc:${PRIO[t.prio].c}">
  <button class="body" data-act="open"><span class="title">${esc(t.title)||'<i>Bez tytułu</i>'}</span>
  <span class="meta">${t.urgent?`<span class="tag red">${IC.bolt}Pilne</span>`:''}
- ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}
+ ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}${t.rep?`<span class="tag">${IC.rep}${esc(repLabel(t.rep))}</span>`:''}
  <span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
  ${t.photo?`<img class="thumb" src="${url(t.photo)}" alt="" data-act="big">`:''}
  ${dragable?`<span class="handle" aria-label="Przeciągnij, aby zmienić kolejność">${IC.grip}</span>`:''}</li>`}
@@ -303,7 +325,7 @@ document.addEventListener('click',e=>{
  const d=e.target.closest('[data-day]');if(d){calDay=d.dataset.day;render();return}
  const a=e.target.closest('[data-act]');if(!a)return;const li=a.closest('.t');const t=li&&tasks.find(x=>x.id===li.dataset.id);
  switch(a.dataset.act){
-  case'chk':t.done=!t.done;t.doneAt=Date.now();save(t);if(t.done)toast('Zrobione: '+t.title,'Cofnij',()=>{t.done=false;save(t)});break;
+  case'chk':{const n=setDone(t,!t.done);save(t);if(t.done)doneToast(t,n);break}
   case'open':openSheet(t.id);break;
   case'big':$('#big img').src=url(t.photo);$('#big').classList.add('on');break;
   case'prev':calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1);render();break;
@@ -367,8 +389,8 @@ function swEnd(){if(!sw)return;if(!sw.on){sw=null;return}swClick=Date.now();
  const{li,dx}=sw;const t=tasks.find(x=>x.id===li.dataset.id);
  if(!t||Math.abs(dx)<=swLimit(li)){li.classList.add('fly');swReset();setTimeout(()=>li.classList.remove('fly'),250);return}
  li.classList.add('fly');li.style.transform=`translateX(${dx>0?'':'-'}110%)`;li.style.opacity=0;const s=sw;sw=null;
- setTimeout(()=>{s.bg&&s.bg.remove();t.done=!t.done;t.doneAt=Date.now();save(t);
-  if(t.done)toast('Zrobione: '+(t.title||'zadanie'),'Cofnij',()=>{t.done=false;save(t)});
+ setTimeout(()=>{s.bg&&s.bg.remove();const n=setDone(t,!t.done);save(t);
+  if(t.done)doneToast(t,n);
   else toast('Przywrócono: '+(t.title||'zadanie'),'Cofnij',()=>{t.done=true;save(t)})},220)}
 document.addEventListener('touchend',swEnd);document.addEventListener('touchcancel',()=>{swReset()});
 document.addEventListener('click',e=>{if(Date.now()-swClick<400&&e.target.closest('.t')){e.stopPropagation();e.preventDefault()}},true);
@@ -378,8 +400,9 @@ try{if(!localStorage.getItem('wrzutki-podpowiedz-przesun')){localStorage.setItem
 /* ---------- edit sheet ---------- */
 let cur=null,isNew=false,sheetRec=false;
 function openSheet(id,fresh){cur=tasks.find(t=>t.id===id);isNew=!!fresh;drawSheet();$('#ov').classList.add('on');if(fresh)setTimeout(()=>$('#s-title')?.focus(),50)}
+function repSync(t,nd){if(t.rep&&t.rep.t==='month'&&nd&&nd!==t.due)t.rep.md=parse(nd).getDate()}
 function closeSheet(){if(sheetRec){stopRec();sheetRec=false}
- if(cur){cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();if(cur.due!==$('#s-due').value||cur.time!==$('#s-time').value)cur.alerted=false;cur.due=$('#s-due').value;cur.time=$('#s-time').value;
+ if(cur){cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();if(cur.due!==$('#s-due').value||cur.time!==$('#s-time').value)cur.alerted=false;repSync(cur,$('#s-due').value);cur.due=$('#s-due').value;cur.time=$('#s-time').value;if(cur.rep&&!cur.due)cur.due=today();
   if(isNew&&!cur.title&&!cur.photo&&!cur.audio){del(cur.id);tasks=tasks.filter(t=>t!==cur)}else put(cur)}
  cur=null;$('#ov').classList.remove('on');render()}
 function drawSheet(){const t=cur;
@@ -392,6 +415,9 @@ function drawSheet(){const t=cur;
   <div class="quick"><button data-s="d" data-n="0">Dziś</button><button data-s="d" data-n="1">Jutro</button><button data-s="d" data-n="7">Za tydzień</button><button data-s="d" data-n="-1">Bez terminu</button></div>
   ${t.due?`<button class="tog" data-s="rem" aria-pressed="${!!t.reminder}" style="margin-top:4px">${IC.bell}${t.reminder?'Przypomnienie włączone':'Włącz przypomnienie z dźwiękiem'}</button>
   ${t.reminder?`<p class="hint" style="margin:0">Apka zapika ${t.time?'o '+esc(t.time):'o 9:00'}, gdy będzie otwarta. Żeby zadzwoniło też przy zamkniętej apce, dodaj do kalendarza:</p><button class="btn" data-s="remind">${IC.cal}Dodaj do kalendarza iPhone</button>`:''}`:''}</div>
+ <div class="f"><span>Powtarzaj</span><div class="quick">${[['','Nie'],['day','Codziennie'],['days','Wybrane dni'],['week','Co tydzień'],['month','Co miesiąc']].map(([k,n])=>`<button data-s="rep" data-r="${k}" aria-pressed="${((t.rep&&t.rep.t)||'')===k}">${n}</button>`).join('')}</div>
+  ${t.rep&&t.rep.t==='days'?`<div class="wd" style="margin-top:4px">${WK.map(d=>`<button data-s="wd" data-d="${d}" aria-pressed="${t.rep.d.includes(d)}" aria-label="${['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'][d]}">${DN[d]}</button>`).join('')}</div>`:''}
+  ${t.rep?`<p class="hint" style="margin:0">Po odhaczeniu od razu pojawi się następne: ${esc(nice(nextDue(t)))}${t.reminder?' (z przypomnieniem)':''}.</p>`:''}</div>
  <label class="f"><span>Notatka</span><textarea id="s-note" rows="3" placeholder="Szczegóły, numer, adres…">${esc(t.note)}</textarea></label>
  <div class="f"><span>Zdjęcie i nagranie</span><div class="media">
   ${t.photo?`<div class="mrow"><img src="${url(t.photo)}" alt="Zdjęcie do zadania" data-s="big"><button class="x" data-s="rmPhoto" aria-label="Usuń zdjęcie">${IC.trash}</button></div>`:''}
@@ -400,12 +426,16 @@ function drawSheet(){const t=cur;
   <button class="btn" data-s="rec" id="s-rec">${sheetRec?IC.stop+'Zakończ':IC.mic+(t.audio?'Nagraj od nowa':'Nagraj głos')}</button></div></div></div>
  <div class="row" style="margin-top:8px"><button class="btn del" data-s="del">${IC.trash}Usuń</button><button class="btn main" data-s="doneT">${IC.check}${t.done?'Przywróć':'Zrobione'}</button></div>`}
 $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeSheet();
- const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{t.title=$('#s-title').value;t.note=$('#s-note').value;if(t.due!==$('#s-due').value||t.time!==$('#s-time').value)t.alerted=false;t.due=$('#s-due').value;t.time=$('#s-time').value};
+ const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{t.title=$('#s-title').value;t.note=$('#s-note').value;if(t.due!==$('#s-due').value||t.time!==$('#s-time').value)t.alerted=false;repSync(t,$('#s-due').value);t.due=$('#s-due').value;t.time=$('#s-time').value};
  switch(b.dataset.s){
   case'close':closeSheet();break;
   case'urgent':keep();t.urgent=!t.urgent;drawSheet();break;
   case'prio':keep();t.prio=+b.dataset.p;drawSheet();break;
-  case'd':keep();t.alerted=false;t.due=+b.dataset.n<0?'':addDays(+b.dataset.n);if(!t.due)t.time='';drawSheet();break;
+  case'd':keep();t.alerted=false;{const nd=+b.dataset.n<0?'':addDays(+b.dataset.n);repSync(t,nd);t.due=nd}if(!t.due){t.time='';t.rep=null}drawSheet();break;
+  case'rep':{keep();const k=b.dataset.r;if(!k){t.rep=null;drawSheet();break}if(!t.due)t.due=today();
+   t.rep={t:k};if(k==='days')t.rep.d=[parse(t.due).getDay()];if(k==='month')t.rep.md=parse(t.due).getDate();drawSheet();break}
+  case'wd':{keep();const d=+b.dataset.d,a=t.rep.d;const i=a.indexOf(d);if(i>=0){if(a.length>1)a.splice(i,1)}else a.push(d);
+   if(!a.includes(parse(t.due).getDay())){const x=parse(t.due<today()?today():t.due);while(!a.includes(x.getDay()))x.setDate(x.getDate()+1);t.due=ymd(x);t.alerted=false}drawSheet();break}
   case'photo':keep();put(t);photoTarget=t.id;$('#photoIn').multiple=false;$('#photoIn').click();break;
   case'rmPhoto':keep();t.photo=null;drawSheet();break;
   case'rmAudio':keep();t.audio=null;drawSheet();break;
@@ -415,17 +445,21 @@ $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeS
   case'del':{const copy=t;closeSheet();del(copy.id);tasks=tasks.filter(x=>x!==copy);render();toast('Usunięto','Cofnij',()=>{tasks.push(copy);put(copy);render()});break}
   case'rem':keep();t.reminder=!t.reminder;t.alerted=false;if(t.reminder){askNotif();const at=dueAt(t);if(at<=Date.now())t.alerted=true}drawSheet();break;
   case'remind':keep();put(t);askNotif();remind(t);break;
-  case'doneT':keep();t.done=!t.done;t.doneAt=Date.now();closeSheet();break;
+  case'doneT':{keep();const n=setDone(t,!t.done);closeSheet();if(t.done&&n)doneToast(t,n);break}
  }});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#big').classList.contains('on'))$('#big').classList.remove('on');else if(cur)closeSheet()}});
 
 /* ---------- reminders ---------- */
 function icsDate(d){return d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+'T'+pad(d.getUTCHours())+pad(d.getUTCMinutes())+'00Z'}
 function icsTxt(x){return String(x||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m)}
+function icsLoc(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+'00'}
+function rrule(t){const r=t.rep;if(!r)return[];const B=['SU','MO','TU','WE','TH','FR','SA'];
+ if(r.t==='day')return['RRULE:FREQ=DAILY'];if(r.t==='week')return['RRULE:FREQ=WEEKLY'];if(r.t==='month')return['RRULE:FREQ=MONTHLY'];
+ return['RRULE:FREQ=WEEKLY;BYDAY='+WK.filter(d=>(r.d||[]).includes(d)).map(d=>B[d]).join(',')]}
 function remind(t){
  const [h,mi]=(t.time||'09:00').split(':').map(Number);const st=parse(t.due);st.setHours(h,mi,0,0);const en=new Date(st.getTime()+15*60000);
  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Wrzutki//PL','BEGIN:VEVENT','UID:'+t.id+'@wrzutki','DTSTAMP:'+icsDate(new Date()),
-  'DTSTART:'+icsDate(st),'DTEND:'+icsDate(en),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Wrzutki'),
+  ...(t.rep?['DTSTART:'+icsLoc(st),'DTEND:'+icsLoc(en)]:['DTSTART:'+icsDate(st),'DTEND:'+icsDate(en)]),...rrule(t),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Wrzutki'),
   'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsTxt(t.title||'Zadanie'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.target='_blank';document.body.appendChild(a);a.click();
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
@@ -461,7 +495,7 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k
    if(!(await share(file))){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),3000)}
    try{localStorage.setItem('wrzutki-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
   case'load':$('#restoreIn').click();break;
-  case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.note?'\n   '+t.note:''));
+  case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.rep?' ('+repLabel(t.rep).toLowerCase()+')':'')+(t.note?'\n   '+t.note:''));
    const txt='Wrzutki '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
  }});
 $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
