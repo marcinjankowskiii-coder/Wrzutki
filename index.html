@@ -29,6 +29,11 @@ button{cursor:pointer;border:0;background:none}
 header{background:var(--pink);color:#fff;padding:14px 16px 18px}
 header .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 h1{font:700 38px/1 Caveat,cursive;margin:0}
+.tl{display:flex;align-items:center;gap:6px}
+.ver{height:28px;min-width:28px;padding:0 8px;border-radius:14px;color:#fff;opacity:.7;font-size:12px;font-weight:600;position:relative}
+.ver.dot::after{content:'';position:absolute;top:3px;right:2px;width:8px;height:8px;border-radius:50%;background:#fff}
+.nw{margin:0 0 16px}.nw h3{margin:0 0 6px;font-size:15px}.nw h3 span{color:var(--mute);font-weight:500}
+.nw ul{margin:0;padding-left:20px;display:grid;gap:4px;font-size:15px}
 .count{font-weight:600;font-size:14px;opacity:.95}
 .tr{display:flex;align-items:center;gap:10px}.kb{height:36px;padding:0 12px;border-radius:18px;background:rgba(255,255,255,.22);color:#fff;font-weight:600;font-size:14px}
 .add{display:flex;gap:8px;margin-top:12px}
@@ -135,14 +140,14 @@ nav button[aria-current=true]{color:var(--pink)}
 .upd.on{display:flex}
 .upd button{background:var(--pink);color:#fff;font-weight:700;height:36px;padding:0 14px;border-radius:10px}
 .upd .x{background:none;color:#aaa;padding:0 6px}
-.toast button{color:var(--pink);font-weight:700;height:36px}
+.toast button{color:var(--pink);font-weight:700;height:36px;white-space:nowrap}
 .hint{font-size:13px;color:var(--mute);margin:-6px 0 12px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="top"><h1>Wrzutki</h1><span class="tr"><span class="count" id="count"></span><button type="button" class="kb" id="kopia">Kopia</button></span></div>
+  <div class="top"><span class="tl"><h1>Wrzutki</h1><button type="button" class="ver" id="ver" aria-label="Co nowego w apce"></button></span><span class="tr"><span class="count" id="count"></span><button type="button" class="kb" id="kopia">Kopia</button></span></div>
   <form class="add" id="addf">
     <input id="q" placeholder="Co trzeba zrobić?" autocomplete="off" enterkeyhint="done" aria-label="Nowa wrzutka">
     <button type="button" class="ib" id="mic" aria-label="Nagraj notatkę głosową"></button>
@@ -503,6 +508,29 @@ $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
   for(const r of list){if(!r||!r.id)continue;const t=Object.assign({},r,{photo:await unb64(r.photo),audio:await unb64(r.audio)});
    const i=tasks.findIndex(x=>x.id===t.id);if(i>=0)tasks[i]=t;else{tasks.push(t);n++}put(t)}
   $('#ov').classList.remove('on');render();toast('Przywrócono. Nowych zadań: '+n)}catch(err){toast('To nie jest plik kopii Wrzutek')}};
+
+/* ---------- co nowego ----------
+   PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE listy (v = ten sam numer co wrzutki-vN w sw.js),
+   data i 1–3 krótkie punkty prostym językiem. Po aktualizacji apka sama raz zaproponuje „Pokaż”. */
+const NOWOSCI=[
+ {v:12,d:'17.12.2026',p:['Lista „Co nowego” – stuknij numer wersji obok nazwy apki']},
+ {v:11,d:'17.12.2026',p:['Zadania cykliczne: codziennie, wybrane dni, co tydzień, co miesiąc','Po odhaczeniu od razu tworzy się następne']},
+ {v:10,d:'17.12.2026',p:['Zdjęcie z aparatu albo z galerii','Kilka zdjęć z galerii naraz – każde to osobne zadanie']},
+ {v:9,d:'17.12.2026',p:['Chmurka „Dostępna nowa wersja” z przyciskiem Odśwież']},
+ {v:8,d:'17.12.2026',p:['Odhaczanie: przesuń kartę palcem w bok','Pomyłka? Stuknij „Cofnij”']},
+ {v:7,d:'17.12.2026',p:['Zmiana kolejności dopiero po przytrzymaniu kropek – bez przypadkowego przesuwania']},
+ {v:6,d:'16.12.2026',p:['Przycisk „Kopia”: zapis, przywracanie, lista jako tekst']},
+ {v:4,d:'16.12.2026',p:['Przypomnienia przy zadaniu i dodawanie do kalendarza iPhone']}
+];
+const NV=NOWOSCI[0].v,NK='wrzutki-nowosci-widziane';
+$('#ver').textContent='v'+NV;
+function newsSheet(){cur=null;$('#sheet').innerHTML=`<h2>Co nowego<button data-k="close">Zamknij</button></h2>`+
+ NOWOSCI.map(n=>`<div class="nw"><h3>Wersja ${n.v} <span>· ${n.d}</span></h3><ul>${n.p.map(x=>'<li>'+x+'</li>').join('')}</ul></div>`).join('');
+ $('#ov').classList.add('on');$('#ver').classList.remove('dot');try{localStorage.setItem(NK,String(NV))}catch(e){}}
+$('#ver').onclick=newsSheet;
+try{const seen=+localStorage.getItem(NK)||0,old=localStorage.getItem('wrzutki-seed')||localStorage.getItem(BK);
+ if(!old)localStorage.setItem(NK,String(NV));
+ else if(seen<NV){$('#ver').classList.add('dot');setTimeout(()=>toast('Apka zaktualizowana do wersji '+NV,'Co nowego?',newsSheet),3000)}}catch(e){}
 
 /* ---------- start ---------- */
 (async()=>{await openDB();let got=await all();
