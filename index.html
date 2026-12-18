@@ -148,8 +148,13 @@ nav button[aria-current=true]{color:var(--pink)}
 .zk{flex:1;height:40px;padding:0 6px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 .zk svg{width:17px;height:17px;flex:none}.zk[data-z=rec][aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#fff}
 .zr{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 0 8px;margin-bottom:10px}
-.zr h3{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px}.zr h3 button{flex:1;text-align:left;padding:10px 14px 6px;font-size:21px;font-weight:700}
-.zr h3 small{font-size:14px;color:var(--mute);font-weight:600;padding-right:14px;white-space:nowrap}
+.zr{padding:0}.zr h3{margin:0;display:flex;align-items:center;gap:6px;padding-right:8px}
+.zr .zo{flex:1;display:flex;align-items:center;gap:8px;text-align:left;padding:12px 4px 12px 12px;min-height:60px}
+.zr .zo svg{width:20px;height:20px;flex:none;color:var(--mute);transition:transform .2s}.zr.open .zo svg{transform:rotate(90deg)}
+.zr .zo b{font-size:21px;overflow-wrap:anywhere}.zr .zo small{font-size:14px;color:var(--mute);font-weight:600;margin-left:auto;white-space:nowrap}
+.zr .zplus{flex:none;width:48px;height:48px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center}.zr .zplus svg{width:26px;height:26px}
+.zr .zok{flex:none;width:48px;height:48px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center}
+.zr.open{padding-bottom:8px}.zr .zedit{display:block;margin:4px 14px 0;color:var(--mute);font-weight:600;height:40px}
 .zr ul{list-style:none;margin:0;padding:0 8px}.zr li{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;border-top:1px solid var(--line)}
 .zr li span{flex:1;font-size:18px;overflow-wrap:anywhere}.zr li em{font-style:normal;font-size:14px;font-weight:600;color:var(--green);white-space:nowrap}
 .zr li button{flex:none;height:36px;padding:0 12px;border-radius:18px;background:var(--pinkSoft);font-weight:700;font-size:15px;white-space:nowrap}
@@ -604,13 +609,14 @@ function zRow(i){return `<li class="z${i.done?' done':''}"><button class="zc" da
  <button class="zb" data-z="ed" data-id="${i.id}"><span class="zn">${esc(i.name)}${i.qty?`<b>${esc(i.qty)}</b>`:''}</span>${i.note?`<span class="zt">${esc(i.note)}</span>`:''}</button></li>`}
 const zIng=r=>String(r.ing||'').split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
 function recView(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.name)));
- let h=`<p class="hint" style="margin:4px 4px 10px">Co będziesz gotować i z czego. W sklepie zerknij, czy niczego nie brakuje. Stuknij „+ dodaj”, żeby wrzucić składnik na listę.</p>
+ let h=`<p class="hint" style="margin:4px 4px 10px">Stuknij nazwę dania, żeby zobaczyć składniki. Niebieski plus wrzuca na listę zakupów wszystko, czego brakuje.</p>
  <button class="btn main" data-z="rnew" style="width:100%;margin-bottom:12px">${IC.plus}Nowe danie</button>`;
  if(!Z.rec.length)return h+`<div class="empty"><b>Brak przepisów</b>Dodaj danie, np. Bigos, i wypisz pod nim składniki – każdy w nowej linii.</div>`;
  for(const r of Z.rec.slice().sort((a,b)=>a.t-b.t)){const ing=zIng(r);const miss=ing.filter(x=>!on.has(znorm(zParse(x).name)));
-  h+=`<div class="zr"><h3><button data-z="red" data-r="${r.id}">${esc(r.name)}</button><small>${ing.length?(miss.length?'na liście '+(ing.length-miss.length)+'/'+ing.length:'wszystko na liście'):''}</small></h3>
-  ${ing.length?`<ul>${ing.map(x=>`<li><span>${esc(x)}</span>${on.has(znorm(zParse(x).name))?'<em>✓ na liście</em>':`<button data-z="radd" data-n="${esc(x)}">+ dodaj</button>`}</li>`).join('')}</ul>
-  ${miss.length>1?`<button class="zall" data-z="rall" data-r="${r.id}">+ Dodaj brakujące (${miss.length})</button>`:''}`:`<p>Stuknij nazwę, żeby wpisać składniki.</p>`}</div>`}
+  const op=zOpenR.has(r.id),have=ing.length-miss.length;
+  h+=`<div class="zr${op?' open':''}"><h3><button class="zo" data-z="rtog" data-r="${r.id}" aria-expanded="${op}">${IC.right}<b>${esc(r.name)}</b><small>${ing.length?have+'/'+ing.length:''}</small></button>
+  ${miss.length?`<button class="zplus" data-z="rall" data-r="${r.id}" aria-label="Dodaj składniki: ${esc(r.name)}">${IC.plus}</button>`:ing.length?`<span class="zok" aria-label="Wszystko na liście">${IC.check}</span>`:''}</h3>
+  ${op?(ing.length?`<ul>${ing.map(x=>`<li><span>${esc(x)}</span>${on.has(znorm(zParse(x).name))?'<em>✓ na liście</em>':`<button data-z="radd" data-n="${esc(x)}">+ dodaj</button>`}</li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis</button>`:''}</div>`}
  return h}
 function recEdit(r){zRe=r;zEd=null;cur=null;$('#sheet').innerHTML=`<h2>${r.name?'Przepis':'Nowe danie'}<button data-z="close">Zamknij</button></h2>
  <label class="f"><span>Danie</span><input class="zi" id="r-n" value="${esc(r.name)}" placeholder="np. Bigos, Krokiety, Łazanki"></label>
@@ -627,7 +633,7 @@ function shopView(){const todo=Z.items.filter(i=>!i.done),done=Z.items.filter(i=
  if(done.length)h+=`<div class="zh">W koszyku (${done.length})</div><ul class="list">${done.sort((a,b)=>(b.dt||0)-(a.dt||0)).map(zRow).join('')}</ul>
   <div class="row" style="margin-top:14px"><button class="btn del" data-z="clr">${IC.trash}Usuń kupione</button></div>`;
  return h}
-let zEd=null,zLock=null,zWant=false,zSub='list',zRe=null;if(!Array.isArray(Z.rec))Z.rec=[];
+let zEd=null,zLock=null,zWant=false,zSub='list',zRe=null;const zOpenR=new Set();if(!Array.isArray(Z.rec))Z.rec=[];
 function zEdit(it){zEd=it;cur=null;$('#sheet').innerHTML=`<h2>Zakupy<button data-z="close">Zamknij</button></h2>
  <label class="f"><span>Nazwa</span><input class="zi" id="z-n" value="${esc(it.name)}"></label>
  <div class="row"><label class="f"><span>Ile</span><input class="zi" id="z-q" value="${esc(it.qty)}" placeholder="np. 2, 1 kg"></label>
@@ -654,13 +660,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b
    const k=znorm(zEd.name);if(Z.hist[k])Z.hist[k].cat=zEd.cat;else zRemember(zEd.name,zEd.cat);zSave();zClose();if(ch)toast('Zapamiętam ten dział na przyszłość')}break;
   case'del':if(zEd){const x=zEd,i=Z.items.indexOf(x);Z.items.splice(i,1);zSave();zClose();toast('Usunięto: '+x.name,'Cofnij',()=>{Z.items.splice(i,0,x);zSave();render()})}break;
   case'rec':zSub=zSub==='rec'?'list':'rec';render();scrollTo(0,0);break;
+  case'rtog':{const id=b.dataset.r;zOpenR.has(id)?zOpenR.delete(id):zOpenR.add(id);render();break}
   case'rnew':recEdit({id:uid(),name:'',ing:'',t:Date.now()});break;
   case'red':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(r)recEdit(r);break}
   case'rsave':if(zRe){const r=zRe,n=$('#r-n').value.trim();if(!n){$('#r-n').focus();break}r.name=n.charAt(0).toUpperCase()+n.slice(1);r.ing=$('#r-i').value.trim();if(!Z.rec.includes(r))Z.rec.push(r);zSave();zClose();toast('Zapisano: '+r.name)}break;
   case'rdel':if(zRe){const r=zRe,i=Z.rec.indexOf(r);Z.rec.splice(i,1);zSave();zClose();toast('Usunięto: '+r.name,'Cofnij',()=>{Z.rec.splice(i,0,r);zSave();render()})}break;
   case'radd':{const n=zAdd(b.dataset.n);render();toast('Na liście: '+zParse(b.dataset.n).name);break}
   case'rall':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(!r)break;const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.name)));
-   const miss=zIng(r).filter(x=>!on.has(znorm(zParse(x).name)));zAdd(miss.join('\n'));render();toast('Dodano '+miss.length+' składników z: '+r.name);break}
+   const miss=zIng(r).filter(x=>!on.has(znorm(zParse(x).name)));const t0=Date.now();zAdd(miss.join('\n'));render();toast(r.name+': dodano na listę '+miss.length+(miss.length===1?' składnik':miss.length%10>=2&&miss.length%10<=4&&(miss.length%100<10||miss.length%100>=20)?' składniki':' składników'),'Cofnij',()=>{const k=new Set(miss.map(x=>znorm(zParse(x).name)));Z.items=Z.items.filter(i=>i.done||!k.has(znorm(i.name))||i.t<t0);zSave();render()});break}
   case'onoff':zOn=!zOn;try{localStorage.setItem(ZON,zOn?'1':'0')}catch(e){}if(!zOn&&view==='shop')view='list';backupSheet();render();toast(zOn?'Zakładka Zakupy włączona – jest na dole ekranu':'Zakładka Zakupy schowana. Lista zakupów zostaje w telefonie.');break;
  }});
 $('#ov').addEventListener('click',e=>{if(e.target===$('#ov')){zEd=null;zRe=null}},true);
@@ -671,7 +678,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=16,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=17,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
