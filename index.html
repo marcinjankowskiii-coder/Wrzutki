@@ -300,7 +300,8 @@ function doneToast(t,n){toast('Zrobione: '+(t.title||'zadanie')+(n?'. Następne:
 
 /* ---------- rendering ---------- */
 const FILTERS=[['all','Wszystkie'],['today','Na dziś'],['urgent','Pilne'],['high','Ważne']];
-function match(t){if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
+/* Na dziś = termin dziś lub zaległy ORAZ zadania bez daty (wrzucone „na teraz”); nie pokazuje tylko zaplanowanych na później */
+function match(t){if(filter==='today')return !t.due||t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
 function item(t,dragable){
  const late=t.due&&!t.done&&t.due<today();
  return `<li class="t${t.urgent?' urgent':''}${t.done?' done':''}" data-id="${t.id}" style="--pc:${PRIO[t.prio].c}">
@@ -869,7 +870,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=24,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=25,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
