@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Wrzutki – dodaj do kalendarza</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:light-dark(#f6f4f1,#151416);color:light-dark(#1d1b1e,#f2eff3);
+ font:19px/1.45 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box;text-align:center}
+main{max-width:420px;width:100%}
+h1{font-size:24px;margin:0 0 6px}
+.t{font-size:21px;font-weight:700;margin:14px 0 4px;word-break:break-word}
+.w{color:light-dark(#57515a,#c3bdc6);margin:0 0 22px}
+a.btn{display:block;background:#2563eb;color:#fff;text-decoration:none;font-weight:700;font-size:21px;padding:18px;border-radius:16px}
+p.h{color:light-dark(#57515a,#c3bdc6);font-size:17px;margin:18px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Dodaj do kalendarza</h1>
+<div class="t" id="t"></div>
+<p class="w" id="w"></p>
+<a class="btn" id="go" href="#">📅 Dodaj do kalendarza iPhone</a>
+<p class="h" id="h">Gdy iPhone pokaże wydarzenie, stuknij „Dodaj do kalendarza”. Potem zamknij to okno krzyżykiem ✕ w lewym górnym rogu i wróć do Wrzutek.</p>
+</main>
+<script>
+(function(){
+ var ics='';try{ics=decodeURIComponent(location.hash.slice(1))}catch(e){}
+ var go=document.getElementById('go');
+ if(ics.indexOf('BEGIN:VCALENDAR')!==0){document.querySelector('h1').textContent='Brak wydarzenia';go.style.display='none';
+  document.getElementById('h').textContent='Wróć do Wrzutek i stuknij jeszcze raz „Dodaj do kalendarza iPhone” w zadaniu.';return}
+ var un=function(s){return s.replace(/\\n/g,' ').replace(/\\([,;\\])/g,'$1')};
+ var m=ics.match(/\r?\nSUMMARY:([^\r\n]*)/);if(m)document.getElementById('t').textContent=un(m[1]);
+ var d=ics.match(/\r?\nDTSTART:(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)\d\d(Z?)/);
+ if(d){var dt=d[6]?new Date(Date.UTC(+d[1],d[2]-1,+d[3],+d[4],+d[5])):new Date(+d[1],d[2]-1,+d[3],+d[4],+d[5]);
+  document.getElementById('w').textContent=dt.toLocaleString('pl-PL',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}
+ /* prawdziwy plik .ics w tym samym oknie – iPhone otwiera wtedy podgląd z przyciskiem „Dodaj do kalendarza” */
+ var href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);
+ try{href=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}))}catch(e){}
+ go.href=href;
+ setTimeout(function(){location.href=href},350);
+})();
+</script>
+</body>
+</html>

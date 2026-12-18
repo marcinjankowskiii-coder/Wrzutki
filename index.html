@@ -532,8 +532,10 @@ function remind(t){
  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Wrzutki//PL','BEGIN:VEVENT','UID:'+t.id+'@wrzutki','DTSTAMP:'+icsDate(new Date()),
   ...(t.rep?['DTSTART:'+icsLoc(st),'DTEND:'+icsLoc(en)]:['DTSTART:'+icsDate(st),'DTEND:'+icsDate(en)]),...rrule(t),'SUMMARY:'+icsTxt((t.urgent?'PILNE: ':'')+(t.title||'Zadanie')),'DESCRIPTION:'+icsTxt(t.note||'Z apki Wrzutki'),
   'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsTxt(t.title||'Zadanie'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.target='_blank';document.body.appendChild(a);a.click();
- setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+ /* apka z ekranu początkowego otwiera linki w osobnym okienku, które nie widzi plików blob apki (biała strona),
+    więc wydarzenie jedzie w adresie do strony kalendarz.html, a ona sama podaje iPhone'owi plik .ics */
+ const a=document.createElement('a');a.href='kalendarz.html#'+encodeURIComponent(ics);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();
+ setTimeout(()=>a.remove(),4000);
  toast('Stuknij „Dodaj do kalendarza”, gdy iPhone zapyta')}
 function askNotif(){try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
 let actx=null;document.addEventListener('pointerdown',()=>{try{if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)()}if(actx.state==='suspended')actx.resume()}catch(e){}},{passive:true});
@@ -869,7 +871,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=25,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=26,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
