@@ -532,6 +532,7 @@ const b64=b=>new Promise(r=>{if(!b)return r(null);const f=new FileReader();f.onl
 const unb64=async u=>{if(!u)return null;try{return await (await fetch(u)).blob()}catch(e){return null}};
 function backupSheet(){cur=null;$('#sheet').innerHTML=`<h2>Opcje<button data-k="close">Zamknij</button></h2>
  <div class="opt"><span><b>Zakładka Zakupy</b><small>Lista zakupów na dole ekranu. Na telefonie służbowym możesz ją zostawić wyłączoną.</small></span><button class="sw2" role="switch" aria-checked="${zOn}" aria-label="Zakładka Zakupy" data-z="onoff"></button></div>
+ <div class="f"><button class="btn main" data-k="link">${ZIC.send}Udostępnij link do Wrzutek</button><span class="hint" style="margin:0">Wyślij komuś apkę, np. przez WhatsApp. Każdy ma swoje własne zadania – Twoich nie zobaczy.</span></div>
  <h3 style="margin:18px 0 8px;font-size:19px">Kopia zapasowa</h3>
  <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też zdjęcia, nagrania i listę zakupów. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
  <div class="f"><button class="btn main" data-k="save">${IC.done}Zapisz kopię</button></div>
@@ -548,6 +549,9 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k
    if(!(await share(file))){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),3000)}
    try{localStorage.setItem('wrzutki-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
   case'load':$('#restoreIn').click();break;
+  case'link':{const u='https://marcinjankowskiii-coder.github.io/Wrzutki/',t='Wrzutki – prosta apka na zadania i zakupy. Otwórz w Safari i wybierz „Dodaj do ekranu początkowego”:';
+   try{if(navigator.share){await navigator.share({title:'Wrzutki',text:t,url:u});break}}catch(e){if(e&&e.name==='AbortError')break}
+   try{await navigator.clipboard.writeText(t+' '+u);toast('Link skopiowany – wklej w wiadomości')}catch(e){toast(u,'',null,8000)}break}
   case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.rep?' ('+repLabel(t.rep).toLowerCase()+')':'')+(t.note?'\n   '+t.note:''));
    const txt='Wrzutki '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
  }});
@@ -700,7 +704,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=18,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=19,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
