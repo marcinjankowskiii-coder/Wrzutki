@@ -187,6 +187,15 @@ nav button[aria-current=true]{color:var(--pink)}
 .sw2::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .sw2[aria-checked=true]{background:var(--green)}.sw2[aria-checked=true]::after{left:25px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.pets .pet{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;list-style:none;margin-bottom:10px}
+.pt{display:flex;align-items:center;gap:12px}.pt>div{flex:1}.pt b{font-size:20px;display:block}.pt small{color:var(--mute);font-size:15px}
+.pt img,.pav{width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none;background:var(--line);display:grid;place-items:center;color:var(--pink)}.pav svg{width:28px;height:28px}
+.pph{cursor:pointer}.pph img,.pph .pav{width:72px;height:72px}
+.lnk{color:var(--pink);font-weight:600;font-size:16px;min-height:40px;text-align:left}
+.pf{margin-top:12px}.pfr{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}.zp.low i{background:var(--red)}
+.ph2{margin:12px 0 4px;font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+.pl{list-style:none;margin:0;padding:0}.pl li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:16px}.pl small{color:var(--mute);white-space:nowrap}
+.sh3{margin:16px 0 8px;font-size:19px}.pc{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:17px}.pc input{width:22px;height:22px;margin-top:2px;flex:none}.pc small{display:block;color:var(--mute);font-size:14px}
 @media(min-width:640px){html{background:#cfd7e4}body{max-width:430px;margin:0 auto;min-height:100vh;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 10px 40px rgba(0,0,0,.18)}nav{left:50%;right:auto;width:430px;transform:translateX(-50%)}.sheet{max-width:430px}}
 </style>
 </head>
@@ -273,16 +282,16 @@ function save(t){put(t);render()}
 const RN={day:'Codziennie',week:'Co tydzień',month:'Co miesiąc'};
 const WK=[1,2,3,4,5,6,0];
 function repLabel(r){if(!r)return'';if(r.t==='days'){const o=WK.filter(d=>(r.d||[]).includes(d));
- if(o.length===7)return'Codziennie';if(o.join()==='1,2,3,4,5')return'Pn–pt';return o.map(d=>DN[d]).join(', ')}return RN[r.t]||''}
+ if(o.length===7)return'Codziennie';if(o.join()==='1,2,3,4,5')return'Pn–pt';return o.map(d=>DN[d]).join(', ')}if(r.t==='month'&&r.n>1)return r.n===12?'Co rok':'Co '+r.n+' mies.';return RN[r.t]||''}
 function nextDue(t){const r=t.rep;let d=parse(t.due||today());
  const step=()=>{if(r.t==='day')d.setDate(d.getDate()+1);else if(r.t==='week')d.setDate(d.getDate()+7);
   else if(r.t==='days'){const ds=r.d&&r.d.length?r.d:[d.getDay()];do d.setDate(d.getDate()+1);while(!ds.includes(d.getDay()))}
-  else{const md=r.md||d.getDate(),y=d.getFullYear(),m=d.getMonth()+1;d=new Date(y,m,Math.min(md,new Date(y,m+1,0).getDate()))}};
+  else{const md=r.md||d.getDate(),y=d.getFullYear(),m=d.getMonth()+(r.n||1);d=new Date(y,m,Math.min(md,new Date(y,m+1,0).getDate()))}};
  step();const td=today();for(let g=0;ymd(d)<=td&&g<2000;g++)step();return ymd(d)}
 /* mark done; a repeating task gets its next copy right away (returns it) */
 function setDone(t,v){t.done=v;t.doneAt=Date.now();
  if(!v||!t.rep||(t.nextId&&tasks.some(x=>x.id===t.nextId)))return null;
- const n=newTask({title:t.title,note:t.note,urgent:t.urgent,prio:t.prio,time:t.time,reminder:!!t.reminder,rep:JSON.parse(JSON.stringify(t.rep)),photo:t.photo,audio:t.audio,due:nextDue(t),order:t.order});
+ const n=newTask({title:t.title,note:t.note,urgent:t.urgent,prio:t.prio,time:t.time,reminder:!!t.reminder,rep:JSON.parse(JSON.stringify(t.rep)),photo:t.photo,audio:t.audio,due:nextDue(t),order:t.order,pet:t.pet});
  t.nextId=n.id;put(t);return n}
 function doneToast(t,n){toast('Zrobione: '+(t.title||'zadanie')+(n?'. Następne: '+nice(n.due,n.time):''),'Cofnij',()=>{t.done=false;
  if(n&&!n.done){del(n.id);tasks=tasks.filter(x=>x!==n);t.nextId=null}save(t)})}
@@ -302,11 +311,12 @@ function item(t,dragable){
 function render(){
  const open=tasks.filter(t=>!t.done);
  $('#count').textContent=open.length?open.length+(open.length===1?' zadanie':open.length%10>=2&&open.length%10<=4&&(open.length%100<10||open.length%100>=20)?' zadania':' zadań'):'Czysto!';
- if(view==='shop'&&!zOn)view='list';
- const NAV=[['list','Lista',IC.list],['cal','Kalendarz',IC.cal],['done','Zrobione',IC.done]];if(zOn)NAV.push(['shop','Zakupy',ZIC.cart]);
+ if(view==='shop'&&!zOn)view='list';if(view==='pets'&&!pOn)view='list';
+ const NAV=[['list','Lista',IC.list],['cal','Kalendarz',IC.cal],['done','Zrobione',IC.done]];if(zOn)NAV.push(['shop','Zakupy',ZIC.cart]);if(pOn)NAV.push(['pets','Zwierzak',PIC.paw]);
  $('#nav').style.gridTemplateColumns='repeat('+NAV.length+',1fr)';
- const shop=view==='shop';$('#q').placeholder=shop?'Co kupić? np. mleko 2, chleb':'Co trzeba zrobić?';$('#q').setAttribute('aria-label',shop?'Dodaj do zakupów':'Nowa wrzutka');
- $('#mic').style.display=$('#cam').style.display=shop?'none':'';
+ const shop=view==='shop',pv=view==='pets';$('#q').placeholder=shop?'Co kupić? np. mleko 2, chleb':pv?'Imię zwierzaka, np. Burek':'Co trzeba zrobić?';$('#q').setAttribute('aria-label',shop?'Dodaj do zakupów':pv?'Dodaj zwierzaka':'Nowa wrzutka');
+ $('#mic').style.display=$('#cam').style.display=shop||pv?'none':'';
+ if(pv){const n=P.pets.length;$('#count').textContent=n?(n===1?'1 zwierzak':n+' zwierzaki'):'Zwierzak'}
  if(shop){const n=Z.items.filter(i=>!i.done).length;$('#count').textContent=n?'Kupić: '+n:'Kupione!'}
  $('#nav').innerHTML=NAV.map(([k,n,i])=>`<button data-v="${k}" aria-current="${view===k}">${i}${n}</button>`).join('');
  $('#chips').style.display=view==='list'?'':'none';
@@ -319,7 +329,7 @@ function render(){
  }else if(view==='done'){
   const l=tasks.filter(t=>t.done).sort((a,b)=>b.doneAt-a.doneAt);
   h=l.length?`<ul class="list">${l.map(t=>item(t,false)).join('')}</ul>`:`<div class="empty"><b>Jeszcze nic</b>Przesuń zadanie palcem w bok, a trafi tutaj.</div>`;
- }else if(view==='shop')h=shopView();else h=calendar();
+ }else if(view==='shop')h=shopView();else if(view==='pets')h=petView();else h=calendar();
  $('#main').innerHTML=h;
 }
 function calendar(){
@@ -361,6 +371,7 @@ $('#audioIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&rec
 /* quick add bar */
 $('#mic').innerHTML=IC.mic;$('#cam').innerHTML=IC.cam;$('#go').innerHTML=IC.plus;
 $('#addf').onsubmit=e=>{e.preventDefault();const v=$('#q').value.trim();if(!v)return $('#q').focus();
+ if(view==='pets'){$('#q').value='';pEdit(null,v);return}
  if(view==='shop'){const n=zAdd(v);$('#q').value='';render();toast(n>1?'Dodano '+n+' produkty':'Dodano: '+zParse(v).name);return}
  newTask({title:v,due:view==='cal'?calDay:''});$('#q').value='';if(view==='done')view='list';render();toast('Dodano: '+v)};
 $('#mic').onclick=async()=>{const b=$('#mic');
@@ -539,9 +550,10 @@ const b64=b=>new Promise(r=>{if(!b)return r(null);const f=new FileReader();f.onl
 const unb64=async u=>{if(!u)return null;try{return await (await fetch(u)).blob()}catch(e){return null}};
 function backupSheet(){cur=null;$('#sheet').innerHTML=`<h2>Opcje<button data-k="close">Zamknij</button></h2>
  <div class="opt"><span><b>Zakładka Zakupy</b><small>Lista zakupów na dole ekranu. Na telefonie służbowym możesz ją zostawić wyłączoną.</small></span><button class="sw2" role="switch" aria-checked="${zOn}" aria-label="Zakładka Zakupy" data-z="onoff"></button></div>
+ <div class="opt"><span><b>Zakładka Zwierzak</b><small>Karta pupila, przypomnienia o szczepieniach i odrobaczaniu, karma, która sama trafia do zakupów.</small></span><button class="sw2" role="switch" aria-checked="${pOn}" aria-label="Zakładka Zwierzak" data-p="onoff"></button></div>
  <div class="f"><button class="btn main" data-k="link">${ZIC.send}Udostępnij link do Wrzutek</button><span class="hint" style="margin:0">Wyślij komuś apkę, np. przez WhatsApp. Każdy ma swoje własne zadania – Twoich nie zobaczy.</span></div>
  <h3 style="margin:18px 0 8px;font-size:19px">Kopia zapasowa</h3>
- <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też zdjęcia, nagrania i listę zakupów. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
+ <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też zdjęcia, nagrania, listę zakupów i zwierzaki. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
  <div class="f"><button class="btn main" data-k="save">${IC.done}Zapisz kopię</button></div>
  <div class="f"><button class="btn" data-k="load">Przywróć z kopii</button><span class="hint" style="margin:0">Dodaje zadania z pliku kopii. Nic nie kasuje.</span></div>
  <div class="f"><button class="btn" data-k="text">Wyślij listę jako tekst (Notatki)</button></div>`;$('#ov').classList.add('on')}
@@ -552,7 +564,7 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k
  switch(b.dataset.k){
   case'close':$('#ov').classList.remove('on');break;
   case'save':{b.disabled=true;const data=[];for(const t of tasks)data.push(Object.assign({},t,{photo:await b64(t.photo),audio:await b64(t.audio)}));b.disabled=false;
-   const d=new Date(),name='wrzutki-kopia-'+ymd(d)+'.json';const file=new File([JSON.stringify({app:'wrzutki',v:1,saved:Date.now(),tasks:data,zakupy:Z})],name,{type:'application/json'});
+   const d=new Date(),name='wrzutki-kopia-'+ymd(d)+'.json';const file=new File([JSON.stringify({app:'wrzutki',v:1,saved:Date.now(),tasks:data,zakupy:Z,zwierzaki:P})],name,{type:'application/json'});
    if(!(await share(file))){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),3000)}
    try{localStorage.setItem('wrzutki-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
   case'load':$('#restoreIn').click();break;
@@ -567,6 +579,7 @@ $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
   for(const r of list){if(!r||!r.id)continue;const t=Object.assign({},r,{photo:await unb64(r.photo),audio:await unb64(r.audio)});
    const i=tasks.findIndex(x=>x.id===t.id);if(i>=0)tasks[i]=t;else{tasks.push(t);n++}put(t)}
   if(j.zakupy&&Array.isArray(j.zakupy.items)){const ids=new Set(Z.items.map(i=>i.id));Z.items.push(...j.zakupy.items.filter(i=>i&&i.id&&!ids.has(i.id)));Z.hist=Object.assign({},j.zakupy.hist||{},Z.hist);zSave()}
+  if(j.zwierzaki&&Array.isArray(j.zwierzaki.pets)){const ids=new Set(P.pets.map(x=>x.id));P.pets.push(...j.zwierzaki.pets.filter(x=>x&&x.id&&!ids.has(x.id)));pSave()}
   $('#ov').classList.remove('on');render();toast('Przywrócono. Nowych zadań: '+n)}catch(err){toast('To nie jest plik kopii Wrzutek')}};
 
 /* ---------- ZAKUPY (zakładka włączana w Opcjach; dane osobno: localStorage 'wrzutki-zakupy') ---------- */
@@ -761,7 +774,92 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-z]')
   case'roff':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(!r)break;zUnRec(r.id);render();toast(r.name+': składniki zdjęte z listy');break}
   case'onoff':zOn=!zOn;try{localStorage.setItem(ZON,zOn?'1':'0')}catch(e){}if(!zOn&&view==='shop')view='list';backupSheet();render();toast(zOn?'Zakładka Zakupy włączona – jest na dole ekranu':'Zakładka Zakupy schowana. Lista zakupów zostaje w telefonie.');break;
  }});
-$('#ov').addEventListener('click',e=>{if(e.target===$('#ov')){zEd=null;zRe=null}},true);
+
+/* ---------- ZWIERZAK (zakładka włączana w Opcjach; dane osobno: localStorage 'wrzutki-zwierzaki') ---------- */
+const PK='wrzutki-zwierzaki',PON='wrzutki-zwierzaki-wl';
+let P={pets:[]};try{const j=JSON.parse(localStorage.getItem(PK));if(j&&Array.isArray(j.pets))P=j}catch(e){}
+let pOn=false;try{pOn=localStorage.getItem(PON)==='1'}catch(e){}
+const pSave=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){toast('Za mało miejsca na zdjęcie – spróbuj mniejszego')}};
+const PIC={paw:'<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="6" cy="10" rx="2.2" ry="2.8"/><ellipse cx="10" cy="5.8" rx="2.2" ry="2.8"/><ellipse cx="14.5" cy="5.8" rx="2.2" ry="2.8"/><ellipse cx="18.5" cy="10" rx="2.2" ry="2.8"/><path d="M12.2 11.5c-3 0-6 4.4-6 6.6 0 1.6 1.3 2.4 2.8 2.4 1.2 0 2-.6 3.2-.6s2 .6 3.2.6c1.5 0 2.8-.8 2.8-2.4 0-2.2-3-6.6-6-6.6z"/></svg>'};
+const PKIND={pies:'Pies',kot:'Kot',inne:'Inny zwierzak'};
+/* orientacyjne przypomnienia (termin ustala weterynarz) */
+const PCARE={pies:[['szcz-w','Szczepienie na wściekliznę',12,1],['szcz','Szczepienie (choroby zakaźne)',12,1],['odr','Odrobaczanie',3,1],['klesz','Ochrona przed kleszczami i pchłami',1,1],['wet','Przegląd u weterynarza',12,0]],
+ kot:[['szcz','Szczepienie',12,1],['odr','Odrobaczanie',3,1],['klesz','Ochrona przed pchłami',1,0],['wet','Przegląd u weterynarza',12,1]],
+ inne:[['wet','Przegląd u weterynarza',12,1],['pazur','Obcięcie pazurków',2,0],['klatka','Gruntowne sprzątanie klatki lub terrarium',1,0]]};
+const pAge=b=>{if(!b)return'';const d=parse(b),n=new Date();let m=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth();if(n.getDate()<d.getDate())m--;if(m<0)return'';
+ if(m<12)return m+' mies.';const y=Math.floor(m/12);return y+(y===1?' rok':y%10>=2&&y%10<=4&&(y%100<10||y%100>=20)?' lata':' lat')};
+/* karma: ile dni zostało */
+function pFood(p){const f=p.food;if(!f||!(f.bag>0)||!(f.daily>0)||!f.start)return null;const all=Math.floor(f.bag*1000/f.daily);
+ const used=Math.max(0,Math.round((parse(today())-parse(f.start))/864e5));const left=all-used;const end=new Date(parse(f.start));end.setDate(end.getDate()+all);return{all,left,end:ymd(end)}}
+const pFoodName=p=>(p.food&&p.food.name)?'karma '+p.food.name+' ('+p.name+')':('karma dla '+(p.kind==='kot'?'kota':p.kind==='pies'?'psa':'zwierzaka')+' ('+p.name+')');
+/* gdy karma kończy się za <=5 dni – sama trafia do Zakupów (raz na worek) */
+function pCheck(){let ch=0;for(const p of P.pets){const r=pFood(p);if(!r||p.food.added===p.food.start)continue;
+ if(r.left<=5){zAdd(pFoodName(p),'hand');p.food.added=p.food.start;ch++;toast((zOn?'Dopisano do Zakupów: ':'Kończy się karma: ')+pFoodName(p))}}
+ if(ch)pSave()}
+function pTasks(p){return tasks.filter(t=>t.pet===p.id&&!t.done).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9'))}
+function petCard(p){const r=pFood(p),tl=pTasks(p),age=pAge(p.born);
+ let food='';if(r){const pc=Math.max(0,Math.min(100,r.left/r.all*100));const low=r.left<=5;
+  food=`<div class="pf"><div class="pfr"><span><b>Karma</b> ${r.left>0?'starczy na '+r.left+' '+(r.left===1?'dzień':'dni')+' (do '+nice(r.end)+')':'skończyła się'}</span><button class="lnk" data-p="bag" data-id="${p.id}">Nowy worek</button></div>
+  <div class="zp${low?' low':''}"><i style="width:${pc}%"></i></div>${p.food.added===p.food.start?'<small class="hint">Już dopisana do zakupów.</small>':''}</div>`}
+ else food=`<button class="lnk" data-p="ed" data-id="${p.id}">+ Ustaw karmę – sama trafi do zakupów, zanim się skończy</button>`;
+ return `<li class="pet"><div class="pt">${p.photo?`<img src="${p.photo}" alt="">`:`<span class="pav">${PIC.paw}</span>`}<div><b>${esc(p.name)}</b><small>${PKIND[p.kind]||''}${age?' · '+age:''}${p.weight?' · '+esc(p.weight)+' kg':''}</small></div><button class="lnk" data-p="ed" data-id="${p.id}">Edytuj</button></div>
+ ${food}
+ <div class="ph2">Zdrowie</div>${tl.length?`<ul class="pl">${tl.slice(0,4).map(t=>`<li><span>${esc(t.title.replace(p.name+': ',''))}</span><small>${t.due?nice(t.due):''}${t.rep?' · '+repLabel(t.rep).toLowerCase():''}</small></li>`).join('')}</ul>`:`<button class="lnk" data-p="care" data-id="${p.id}">+ Dodaj przypomnienia: szczepienia, odrobaczanie…</button>`}
+ <div class="row" style="margin-top:10px"><button class="btn" data-p="sit" data-id="${p.id}">${ZIC.send}Dla opiekuna</button></div></li>`}
+function petView(){pCheck();
+ if(!P.pets.length)return`<div class="empty"><b>Dodaj swojego zwierzaka</b>Wpisz u góry jego imię. Wrzutki przypomną o szczepieniach i odrobaczaniu, a karmę same dopiszą do zakupów, zanim się skończy.</div>`;
+ return `<ul class="list pets">${P.pets.map(petCard).join('')}</ul><p class="hint" style="margin:14px 4px">Terminy szczepień i odrobaczania są orientacyjne. Zawsze ustal je z weterynarzem.</p>`}
+let pEd=null,pNew=false;
+function pEdit(p,name){pNew=!p;pEd=p?JSON.parse(JSON.stringify(p)):{id:uid(),name:name||'',kind:'pies',born:'',weight:'',chip:'',photo:'',food:{bag:'',daily:'',start:today(),name:''},vet:'',sit:''};const e=pEd,f=e.food||{};cur=null;
+ $('#sheet').innerHTML=`<h2>${pNew?'Nowy zwierzak':esc(e.name)}<button data-p="close">Zamknij</button></h2>
+ <div class="pt" style="margin-bottom:12px"><label class="pph"><span id="p-img">${e.photo?`<img src="${e.photo}" alt="">`:`<span class="pav">${PIC.paw}</span>`}</span><input type="file" accept="image/*" id="p-ph" hidden></label><small class="hint">Stuknij, żeby dodać zdjęcie</small></div>
+ <div class="row"><label class="f"><span>Imię</span><input class="zi" id="p-n" value="${esc(e.name)}"></label>
+ <label class="f"><span>Kto to</span><select class="zi" id="p-k">${Object.entries(PKIND).map(([k,n])=>`<option value="${k}"${k===e.kind?' selected':''}>${n}</option>`).join('')}</select></label></div>
+ <div class="row"><label class="f"><span>Data urodzenia</span><input class="zi" type="date" id="p-b" value="${esc(e.born)}"></label><label class="f"><span>Waga (kg)</span><input class="zi" id="p-w" inputmode="decimal" value="${esc(e.weight)}"></label></div>
+ <label class="f"><span>Numer czipa</span><input class="zi" id="p-c" inputmode="numeric" value="${esc(e.chip)}"></label>
+ <h3 class="sh3">Karma</h3>
+ <div class="row"><label class="f"><span>Worek (kg)</span><input class="zi" id="p-fb" inputmode="decimal" value="${esc(f.bag)}" placeholder="np. 7"></label><label class="f"><span>Dziennie (g)</span><input class="zi" id="p-fd" inputmode="numeric" value="${esc(f.daily)}" placeholder="np. 300"></label></div>
+ <div class="row"><label class="f"><span>Nazwa karmy</span><input class="zi" id="p-fn" value="${esc(f.name)}" placeholder="np. Brit Adult"></label><label class="f"><span>Worek otwarty</span><input class="zi" type="date" id="p-fs" value="${esc(f.start||today())}"></label></div>
+ <p class="hint" style="margin:0 0 10px">5 dni przed końcem karma sama trafi na listę zakupów.</p>
+ <h3 class="sh3">Dla opiekuna</h3>
+ <label class="f"><span>Weterynarz (telefon)</span><input class="zi" id="p-v" inputmode="tel" value="${esc(e.vet)}"></label>
+ <label class="f"><span>Co musi wiedzieć opiekun</span><textarea id="p-s" rows="3" placeholder="np. spacer rano i wieczorem, nie daje łapy obcym, tabletka na stawy do śniadania">${esc(e.sit)}</textarea></label>
+ ${pNew?`<h3 class="sh3">Przypomnienia o zdrowiu</h3><div id="p-care">${pCareBox(e.kind)}</div>`:''}
+ <div class="row" style="margin-top:8px">${pNew?'':`<button class="btn del" data-p="del">${IC.trash}Usuń</button>`}<button class="btn main" data-p="save">${IC.check}Zapisz</button></div>`;
+ $('#ov').classList.add('on');
+ $('#p-k').onchange=()=>{const c=$('#p-care');if(c)c.innerHTML=pCareBox($('#p-k').value)};
+ $('#p-ph').onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;try{const bmp=await createImageBitmap(fl);const s=Math.min(1,240/Math.min(bmp.width,bmp.height));const c=document.createElement('canvas');
+  c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);pEd.photo=c.toDataURL('image/jpeg',.8);$('#p-img').innerHTML=`<img src="${pEd.photo}" alt="">`}catch(e){toast('Nie udało się wczytać zdjęcia')}}}
+function pCareBox(kind){return (PCARE[kind]||[]).map(([k,n,m,on])=>`<label class="pc"><input type="checkbox" data-c="${k}"${on?' checked':''}><span>${n}<small>${m===12?'co rok':m===1?'co miesiąc':'co '+m+' mies.'}</small></span></label>`).join('')+'<p class="hint" style="margin:4px 0 10px">Pierwszy termin: za tydzień – zmień go na prawdziwy, jak w zwykłym zadaniu. Po wizycie odhacz, a następny ustawi się sam.</p>'}
+function pAddCare(p,keys){let n=0;for(const[k,name,m]of PCARE[p.kind]||[]){if(!keys.includes(k))continue;if(tasks.some(t=>t.pet===p.id&&!t.done&&t.care===k))continue;
+ newTask({title:p.name+': '+name.charAt(0).toLowerCase()+name.slice(1),note:'Termin orientacyjny – ustal z weterynarzem.',due:addDays(7),rep:{t:'month',md:parse(addDays(7)).getDate(),n:m},pet:p.id,care:k,prio:2});n++}return n}
+function pClose(){pEd=null;$('#ov').classList.remove('on');render()}
+async function pSit(p){const r=pFood(p);let t=`${p.name} – instrukcja dla opiekuna\n`;
+ if(p.kind&&PKIND[p.kind])t+=`${PKIND[p.kind]}${p.born?', '+pAge(p.born):''}${p.weight?', '+p.weight+' kg':''}\n`;
+ if(p.food&&p.food.daily)t+=`\nKarma: ${p.food.name||'karma'} – ${p.food.daily} g dziennie`+(r?` (w worku starczy na ok. ${Math.max(0,r.left)} dni)`:'')+'\n';
+ if(p.sit)t+=`\n${p.sit}\n`;if(p.vet)t+=`\nWeterynarz: ${p.vet}\n`;if(p.chip)t+=`Czip: ${p.chip}\n`;
+ t+='\nDziękuję! 🐾\n\nWysłane z Wrzutek – prostej apki na zadania, zakupy i zwierzaki: https://marcinjankowskiii-coder.github.io/Wrzutki/';
+ if(!(await share(null,t))){try{await navigator.clipboard.writeText(t);toast('Skopiowano – wklej opiekunowi w wiadomości')}catch(e){toast('Nie udało się udostępnić')}}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=P.pets.find(x=>x.id===b.dataset.id);
+ switch(b.dataset.p){
+  case'onoff':pOn=!pOn;try{localStorage.setItem(PON,pOn?'1':'0')}catch(e){}if(!pOn&&view==='pets')view='list';backupSheet();render();toast(pOn?'Zakładka Zwierzak włączona – jest na dole ekranu':'Zakładka Zwierzak schowana. Dane zostają w telefonie.');break;
+  case'ed':if(p)pEdit(p);break;
+  case'close':pClose();break;
+  case'bag':if(!p||!p.food)break;{const old=Object.assign({},p.food);p.food.start=today();p.food.added=null;pSave();render();toast('Nowy worek: licznik od dziś','Cofnij',()=>{p.food=old;pSave();render()})}break;
+  case'care':if(!p)break;{const n=pAddCare(p,(PCARE[p.kind]||[]).filter(c=>c[3]).map(c=>c[0]));render();toast(n?'Dodano przypomnienia: '+n+'. Są też na liście zadań.':'Przypomnienia już są')}break;
+  case'sit':if(p)pSit(p);break;
+  case'del':{const id=pEd&&pEd.id;const old=P.pets.find(x=>x.id===id);if(!old)break;const i=P.pets.indexOf(old);P.pets.splice(i,1);pSave();pClose();toast('Usunięto: '+old.name+' (zadania zostały)','Cofnij',()=>{P.pets.splice(i,0,old);pSave();render()})}break;
+  case'save':{const e2=pEd;if(!e2)break;e2.name=$('#p-n').value.trim();if(!e2.name){$('#p-n').focus();toast('Wpisz imię');break}
+   const oldName=(P.pets.find(x=>x.id===e2.id)||{}).name;
+   e2.kind=$('#p-k').value;e2.born=$('#p-b').value;e2.weight=$('#p-w').value.trim().replace('.',',');e2.chip=$('#p-c').value.trim();e2.vet=$('#p-v').value.trim();e2.sit=$('#p-s').value.trim();
+   const num=v=>parseFloat(String(v).replace(',','.'))||'';const f=e2.food||{};const nb=num($('#p-fb').value),nd=num($('#p-fd').value),ns=$('#p-fs').value||today();
+   if(f.start!==ns||f.bag!==nb||f.daily!==nd)f.added=null;f.bag=nb;f.daily=nd;f.start=ns;f.name=$('#p-fn').value.trim();e2.food=f;
+   const keys=[...document.querySelectorAll('#p-care [data-c]:checked')].map(x=>x.dataset.c);
+   const i=P.pets.findIndex(x=>x.id===e2.id);if(i>=0)P.pets[i]=e2;else P.pets.push(e2);
+   if(oldName&&oldName!==e2.name)for(const t of tasks)if(t.pet===e2.id&&t.title.startsWith(oldName+': ')){t.title=e2.name+t.title.slice(oldName.length);put(t)}
+   const n=pNew?pAddCare(e2,keys):0;pSave();pClose();toast(pNew?(n?e2.name+' dodany. Przypomnienia: '+n:e2.name+' dodany'):'Zapisano');pCheck()}break;
+ }});
+$('#ov').addEventListener('click',e=>{if(e.target===$('#ov')){zEd=null;zRe=null;pEd=null}},true);
 $('#q').addEventListener('input',()=>{if(view==='shop'&&$('#zs'))$('#zs').innerHTML=zSug()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!zLock)zGrab()});
 
@@ -769,7 +867,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=22,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=23,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
