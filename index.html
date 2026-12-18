@@ -598,7 +598,7 @@ const ZCATS=[
  ['mieso','Mięso i wędliny',['mięs','mies','kurczak','pierś','piers','udk','skrzyd','indyk','wieprz','schab','karkówk','karkowk','boczek','wołow','wolow','mielon','kiełbas','kielbas','parów','parow','szynk','salami','kabanos','pasztet','wędlin','wedlin','polędwic','żeberk','zeberk','filet','kotlet','gulasz']],
  ['ryby','Ryby',['ryb','łosoś','losos','dorsz','tuńczyk','tunczyk','śledź','sledz','makrel','krewetk','pstrąg','mintaj']],
  ['mrozonki','Mrożonki',['mrożon','mrozon','lody','frytki','warzywa na patel']],
- ['sypkie','Makaron, kasze, konserwy',['makaron','spaghetti','ryż','ryz','kasz','mąk','cukier','płatk','platk','musli','owsian','fasol','groch','soczewic','ciecierzyc','konserw','koncentrat','passat','pomidory w puszce','dżem','dzem','miód','miod','nutell','masło orzech','olej','oliw','ocet','bułka tarta','drożdż','proszek do piecz']],
+ ['sypkie','Makaron, kasze, konserwy',['suszon','makaron','spaghetti','ryż','ryz','kasz','mąk','cukier','płatk','platk','musli','owsian','fasol','groch','soczewic','ciecierzyc','konserw','koncentrat','passat','pomidory w puszce','dżem','dzem','miód','miod','nutell','masło orzech','olej','oliw','ocet','bułka tarta','drożdż','proszek do piecz']],
  ['przyprawy','Przyprawy i sosy',['sól','sol','pieprz','przypraw','ketchup','majonez','musztard','sos','bulion','kostk','vegeta','papryka słodka','oregano','bazyli','cynamon','chrzan']],
  ['slodycze','Słodycze i przekąski',['czekolad','cukierk','batonik','baton','ciastk','ciast','wafel','wafl','chips','paluszk','orzesz','orzech','żelk','zelk','krakers','popcorn','herbatnik','pierniczk','słodycz']],
  ['napoje','Napoje',['wod','sok','cola','coca','pepsi','fanta','sprite','napój','napoj','lemoniad','piwo','wino','energetyk','tymbark','kompot','izoton']],
@@ -614,7 +614,10 @@ function zCat(name){const h=Z.hist[znorm(name)];if(h&&h.cat)return h.cat;const n
  for(const[id,,kw]of ZCATS)for(const k of kw)if(k.length>bl&&n.includes(' '+k)){best=id;bl=k.length}return best}
 /* "mleko 2", "2 mleka", "jajka x10", "mąka 1kg" */
 function zParse(s){let t=s.trim().replace(/\s+/g,' '),q='',m;const U='(?:x|szt\\.?|kg|g|dag|l|ml|op\\.?|opak\\.?)?';
- if(m=t.match(new RegExp('^(\\d+(?:[.,]\\d+)?\\s*'+U+')\\s+(.+)$','i'))){q=m[1];t=m[2]}
+ /* wklejone z czatu: "- Cebula – 1 duża", "• Kapusta kiszona –" */
+ t=t.replace(/^(?:[-•*–—])\s*|^\d+[.)]\s+/,'').replace(/\s*[–—-]\s*$/,'');
+ if(m=t.match(/^(.+?)\s+[–—-]\s+(.+)$/)){t=m[1];q=m[2]}
+ else if(m=t.match(new RegExp('^(\\d+(?:[.,]\\d+)?\\s*'+U+')\\s+(.+)$','i'))){q=m[1];t=m[2]}
  else if(m=t.match(new RegExp('^(.+?)\\s+[x×]?\\s*(\\d+(?:[.,]\\d+)?\\s*'+U+')$','i'))){t=m[1];q=m[2]}
  return{name:t.charAt(0).toUpperCase()+t.slice(1),qty:q.replace(/^x\s*/i,'').trim()}}
 function zRemember(name,cat){const k=znorm(name);const h=Z.hist[k]||{n:0};h.n++;h.name=name;h.cat=cat;h.t=Date.now();Z.hist[k]=h}
@@ -641,7 +644,16 @@ function zAdd(txt,src){let n=0;src=src||'hand';
 /* zdejmij przepis z listy: usuwa jego części; produkt bez żadnej części znika */
 function zUnRec(id,only){let n=0;Z.items=Z.items.filter(i=>{if(i.done)return true;const ps=zP(i);if(!ps.some(p=>p.s===id))return true;
   if(only&&znorm(i.name)!==only)return true;i.parts=ps.filter(p=>p.s!==id);n++;if(!i.parts.length)return false;zFix(i);return true});zSave();return n}
-const zHasR=(id,name)=>Z.items.some(i=>!i.done&&znorm(i.name)===name&&zP(i).some(p=>p.s===id));
+/* naprawa starszych wpisów z myślnikami ("- Cebula – 1 duża") i scalenie powtórek */
+(function(){let ch=false;const seen={};
+ for(const k of Object.keys(Z.hist)){const h=Z.hist[k],c=zParse(h.name||'').name;if(c&&c!==h.name){ch=true;delete Z.hist[k];const nk=znorm(c);if(!Z.hist[nk])Z.hist[nk]=Object.assign(h,{name:c,cat:zCat(c)})}}
+ Z.items=Z.items.filter(i=>{if(/^[-•*–—]\s|\s[–—-](\s|$)/.test(i.name)){const{name,qty}=zParse(i.name);ch=true;i.name=name;if(qty&&!i.qty){i.qty=qty;i.parts=[{s:zP(i)[0].s,q:qty}]}else{zP(i)}i.cat=zCat(name)}
+  if(i.done)return true;const k=znorm(i.name),f=seen[k];if(!f){seen[k]=i;return true}
+  ch=true;const fp=zP(f);for(const p of zP(i))if(!fp.some(x=>x.s===p.s))fp.push(p);zFix(f);return false});
+ if(ch)zSave()})();
+const zHasR=(id,name)=>Z.items.some(i=>znorm(i.name)===name&&zP(i).some(p=>p.s===id));
+/* składnik przepisu w koszyku (odhaczony) */
+const zCartR=(id,name)=>Z.items.some(i=>i.done&&znorm(i.name)===name&&zP(i).some(p=>p.s===id))&&!Z.items.some(i=>!i.done&&znorm(i.name)===name&&zP(i).some(p=>p.s===id));
 const ZIC={cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M8 9l4-6 4 6"/></svg>',
  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7M8 11h5"/></svg>',
@@ -654,7 +666,7 @@ function zSug(){const q=view==='shop'?znorm($('#q').value):'';const last=znorm(q
  return h.length?`<span>${last?'Pasuje:':'Często:'}</span>`+h.map(x=>`<button data-z="sug" data-n="${esc(x.name)}">+ ${esc(x.name)}</button>`).join(''):''}
 function zRow(i){return `<li class="z${i.done?' done':''}"><button class="zc" data-z="tog" data-id="${i.id}" aria-label="${i.done?'Odznacz':'Odhacz'} ${esc(i.name)}"><span>${IC.check}</span></button>
  <button class="zb" data-z="ed" data-id="${i.id}"><span class="zn">${esc(i.name)}${i.qty?`<b>${esc(i.qty)}</b>`:''}</span>${i.note?`<span class="zt">${esc(i.note)}</span>`:''}</button></li>`}
-const zIng=r=>String(r.ing||'').split(ZSPL).map(s=>s.trim()).filter(Boolean);
+const zIng=r=>String(r.ing||'').split(ZSPL).map(s=>s.trim().replace(/^[-•*–—]\s*/,'').replace(/\s*[–—-]\s*$/,'')).filter(Boolean);
 const ZKIND=[['obiad','Obiady',[]],['zupa','Zupy',['zupa','zupy','barszcz','rosół','rosol','żurek','zurek','krem z','kapuśniak','kapusniak','krupnik','ogórkowa','ogorkowa','pomidorowa','grochówka','grochowka','flaki','chłodnik','chlodnik','bulion','szczawiowa','grzybowa','kalafiorowa','brokułowa','zalewajka']],
  ['ciasto','Ciasta i desery',['ciasto','ciasta','sernik','szarlotk','makowiec','piernik','babka','babki','tort','muffin','ciastk','deser','brownie','gofr','pączk','paczk','faworki','chrust','keks','drożdżówk','kruche','budyń','budyn','galaretk','placek','tiramisu','beza','bezy','kremówk','rogal','pierniczk','kutia','strucl']],
  ['salatka','Sałatki i surówki',['sałatk','salatk','surówk','surowk','coleslaw']],
@@ -678,11 +690,11 @@ function recList(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.na
  const L=Z.rec.filter(r=>(zKF==='all'||rK(r)===zKF)&&(!q||znorm(r.name).includes(q)||znorm(r.ing).includes(q)));
  if(!L.length)return `<div class="empty">Nic nie pasuje.</div>`;let h='';
  for(const r of L){const ing=zIng(r);const nm=x=>znorm(zParse(x).name);
-  const mine=ing.filter(x=>zHasR(r.id,nm(x))).length,all=ing.length&&mine===ing.length,op=zOpenR.has(r.id);
-  h+=`<div class="zr${op?' open':''}" data-rid="${r.id}"><h3><button class="zo" data-z="rtog" data-r="${r.id}" aria-expanded="${op}">${IC.right}<b>${esc(r.name)}</b><small>${mine?'na liście '+mine+'/'+ing.length:ing.length?ing.length+' skł.':''}</small></button>
-  ${!ing.length?'':all?`<button class="zok" data-z="roff" data-r="${r.id}" aria-label="Zdejmij z listy: ${esc(r.name)}">${IC.check}</button>`:`<button class="zplus" data-z="rall" data-r="${r.id}" aria-label="Dodaj na listę: ${esc(r.name)}">${IC.plus}</button>`}
+  const mine=ing.filter(x=>zHasR(r.id,nm(x))).length,cart=ing.filter(x=>zCartR(r.id,nm(x))).length,all=ing.length&&mine===ing.length,op=zOpenR.has(r.id);
+  h+=`<div class="zr${op?' open':''}" data-rid="${r.id}"><h3><button class="zo" data-z="rtog" data-r="${r.id}" aria-expanded="${op}">${IC.right}<b>${esc(r.name)}</b><small>${mine?(cart===mine&&all?'wszystko w koszyku':'na liście '+mine+'/'+ing.length+(cart?', w koszyku '+cart:'')):ing.length?ing.length+' skł.':''}</small></button>
+  ${!ing.length?'':all&&cart===mine?`<span class="zok" aria-label="Wszystko w koszyku">${ZIC.cart}</span>`:all?`<button class="zok" data-z="roff" data-r="${r.id}" aria-label="Zdejmij z listy: ${esc(r.name)}">${IC.check}</button>`:`<button class="zplus" data-z="rall" data-r="${r.id}" aria-label="Dodaj na listę: ${esc(r.name)}">${IC.plus}</button>`}
   <span class="zgr" aria-label="Przeciągnij, aby zmienić kolejność">${IC.grip}</span></h3>
-  ${op?(ing.length?`<ul>${ing.map(x=>zHasR(r.id,nm(x))?`<li><span>${esc(x)}</span><button class="zin" data-z="rone" data-r="${r.id}" data-n="${esc(nm(x))}" aria-label="Zdejmij z listy: ${esc(x)}">✓ dodane</button></li>`
+  ${op?(ing.length?`<ul>${ing.map(x=>zCartR(r.id,nm(x))?`<li><span>${esc(x)}</span><i class="zal">w koszyku</i></li>`:zHasR(r.id,nm(x))?`<li><span>${esc(x)}</span><button class="zin" data-z="rone" data-r="${r.id}" data-n="${esc(nm(x))}" aria-label="Zdejmij z listy: ${esc(x)}">✓ dodane</button></li>`
    :`<li><span>${esc(x)}${on.has(nm(x))?' <i class="zal">(już na liście)</i>':''}</span><button data-z="radd" data-r="${r.id}" data-n="${esc(x)}">+ dodaj</button></li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis · ${esc(ZKN[rK(r)])}</button>`:''}</div>`}
  return h}
 $('#main').addEventListener('input',e=>{if(e.target.id==='z-sr'){zQ=e.target.value;$('#zrl').innerHTML=recList()}});
@@ -871,7 +883,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=28,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=29,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
