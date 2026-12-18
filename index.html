@@ -145,7 +145,7 @@ nav button[aria-current=true]{color:var(--pink)}
 .hint{font-size:15px;color:var(--mute);margin:-6px 0 12px}
 .zq{width:100%;height:46px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;font-size:18px;margin-bottom:8px}
 .zkf button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.zr .zgr{flex:none;width:40px;height:48px;display:grid;place-items:center;color:var(--mute);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.zr .zgr svg{width:22px;height:22px}
+.zr .zgr{flex:none;width:40px;height:48px;display:grid;place-items:center;color:var(--mute);touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.zr .zgr svg{width:22px;height:22px}.zr .zgr.hold svg{transform:scale(1.25);color:var(--ink);transition:transform .35s}
 .zr.zdrag{position:relative;z-index:5;box-shadow:0 12px 30px rgba(0,0,0,.25)}
 .zr .zplus,.zr .zok{width:44px;height:44px}
 .sheet select.zi{appearance:auto}
@@ -701,19 +701,29 @@ function recList(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.na
    :`<li><span>${esc(x)}${on.has(nm(x))?' <i class="zal">(już na liście)</i>':''}</span><button data-z="radd" data-r="${r.id}" data-n="${esc(x)}">+ dodaj</button></li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis · ${esc(ZKN[rK(r)])}</button>`:''}</div>`}
  return h}
 $('#main').addEventListener('input',e=>{if(e.target.id==='z-sr'){zQ=e.target.value;$('#zrl').innerHTML=recList()}});
-/* przeciąganie przepisów za kropki */
-let zdg=null;
-$('#main').addEventListener('pointerdown',e=>{const g=e.target.closest('.zgr');if(!g)return;const el=g.closest('.zr');e.preventDefault();
- const sib=[...$('#zrl').querySelectorAll('.zr')];zdg={el,id:el.dataset.rid,y0:e.clientY,sib,mids:sib.map(x=>{const b=x.getBoundingClientRect();return b.top+b.height/2}),pid:e.pointerId};
- el.classList.add('zdrag');try{g.setPointerCapture(e.pointerId)}catch(_){}buzz()});
-$('#main').addEventListener('pointermove',e=>{if(!zdg||e.pointerId!==zdg.pid)return;e.preventDefault();const dy=e.clientY-zdg.y0;zdg.el.style.transform=`translateY(${dy}px)`;
- if(e.clientY<60)scrollBy(0,-12);else if(e.clientY>innerHeight-90)scrollBy(0,12)});
-function zDrop(e){if(!zdg)return;const d=zdg;zdg=null;d.el.classList.remove('zdrag');d.el.style.transform='';
- const y=e.clientY;const others=d.sib.filter(x=>x!==d.el);let before=null;for(const x of others){const b=x.getBoundingClientRect();if(y<b.top+b.height/2){before=x;break}}
+/* przeciąganie przepisów za kropki: palcem dopiero po przytrzymaniu ~0,4 s (wcześniejszy ruch przewija ekran), myszką od razu */
+let zdg=null,zhold=null;
+function zStart(g,y){const el=g.closest('.zr');if(!el||!$('#zrl'))return;g.classList.remove('hold');
+ zdg={el,id:el.dataset.rid,y0:y,sib:[...$('#zrl').querySelectorAll('.zr')]};el.classList.add('zdrag');buzz()}
+function zMove(y){const dy=y-zdg.y0;zdg.el.style.transform=`translateY(${dy}px)`;if(y<60)scrollBy(0,-12);else if(y>innerHeight-90)scrollBy(0,12)}
+function zCancelHold(){if(!zhold)return;clearTimeout(zhold.t);zhold.g.classList.remove('hold');zhold=null}
+function zDrop(y){zCancelHold();if(!zdg)return;const d=zdg;zdg=null;d.el.classList.remove('zdrag');d.el.style.transform='';
+ const others=d.sib.filter(x=>x!==d.el);let before=null;for(const x of others){const b=x.getBoundingClientRect();if(y<b.top+b.height/2){before=x;break}}
  const r=Z.rec.find(x=>x.id===d.id);if(!r)return;const from=Z.rec.indexOf(r);Z.rec.splice(from,1);
  if(before){const tr=Z.rec.find(x=>x.id===before.dataset.rid);Z.rec.splice(Z.rec.indexOf(tr),0,r)}else{const last=others.length?Z.rec.find(x=>x.id===others[others.length-1].dataset.rid):null;Z.rec.splice(last?Z.rec.indexOf(last)+1:Z.rec.length,0,r)}
  zSave();$('#zrl').innerHTML=recList()}
-$('#main').addEventListener('pointerup',zDrop);$('#main').addEventListener('pointercancel',zDrop);
+document.addEventListener('touchstart',e=>{if(e.touches.length>1){zCancelHold();return}const g=e.target.closest('.zgr');if(!g)return;
+ const t=e.touches[0];zCancelHold();g.classList.add('hold');
+ zhold={g,x:t.clientX,y:t.clientY,t:setTimeout(()=>{const H=zhold;zhold=null;if(H)zStart(H.g,H.y)},HOLD)}},{passive:true});
+document.addEventListener('touchmove',e=>{const t=e.touches[0];
+ if(zdg){e.preventDefault();zdg.ly=t.clientY;zMove(t.clientY);return}
+ if(zhold&&(Math.abs(t.clientX-zhold.x)>SLOP||Math.abs(t.clientY-zhold.y)>SLOP))zCancelHold()},{passive:false});
+document.addEventListener('touchend',e=>{const t=e.changedTouches[0];zDrop(zdg&&zdg.ly!=null?zdg.ly:t?t.clientY:0)});
+document.addEventListener('touchcancel',()=>{zCancelHold();if(zdg){zdg.el.classList.remove('zdrag');zdg.el.style.transform='';zdg=null}});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.zgr')||zdg)e.preventDefault()});
+$('#main').addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const g=e.target.closest('.zgr');if(!g)return;e.preventDefault();zStart(g,e.clientY)});
+document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&zdg)zMove(e.clientY)});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')zDrop(e.clientY)});
 const ZPROMPT='Wypisz wszystkie moje przepisy, które razem przygotowaliśmy, w dokładnie takim formacie – każde danie w osobnej linii, bez numeracji, bez nagłówków i bez komentarzy:\nNazwa dania: składnik ilość, składnik ilość, składnik\n\nPrzykład:\nBigos: kapusta kiszona 1 kg, kiełbasa 0,5 kg, grzyby suszone, przecier 1\nKrokiety: mąka 1 kg, jajka 6, mleko 1 l, mięso mielone 0,5 kg';
 /* "Bigos: kapusta, kiełbasa" w linii albo blok: nazwa, pod nią składniki (-, •, 1.) */
 function zImport(txt){const out=[];let curR=null;
@@ -886,7 +896,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=30,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=31,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
