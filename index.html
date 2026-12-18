@@ -633,7 +633,7 @@ function zRow(i){return `<li class="z${i.done?' done':''}"><button class="zc" da
 const zIng=r=>String(r.ing||'').split(ZSPL).map(s=>s.trim()).filter(Boolean);
 function recView(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.name)));
  let h=`<p class="hint" style="margin:4px 4px 10px">Stuknij nazwę dania, żeby zobaczyć składniki. Niebieski plus wrzuca je na listę zakupów, zielony ptaszek zdejmuje je z listy. Te same produkty z kilku dań się sumują.</p>
- <button class="btn main" data-z="rnew" style="width:100%;margin-bottom:12px">${IC.plus}Nowe danie</button>`;
+ <div class="row" style="margin-bottom:12px"><button class="btn main" data-z="rnew">${IC.plus}Nowe danie</button><button class="btn" data-z="rimp">Wklej przepisy</button></div>`;
  if(!Z.rec.length)return h+`<div class="empty"><b>Brak przepisów</b>Dodaj danie, np. Bigos, i wypisz pod nim składniki – każdy w nowej linii.</div>`;
  for(const r of Z.rec.slice().sort((a,b)=>a.t-b.t)){const ing=zIng(r);const nm=x=>znorm(zParse(x).name);
   const mine=ing.filter(x=>zHasR(r.id,nm(x))).length,all=ing.length&&mine===ing.length,op=zOpenR.has(r.id);
@@ -642,6 +642,25 @@ function recView(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.na
   ${op?(ing.length?`<ul>${ing.map(x=>zHasR(r.id,nm(x))?`<li><span>${esc(x)}</span><button class="zin" data-z="rone" data-r="${r.id}" data-n="${esc(nm(x))}" aria-label="Zdejmij z listy: ${esc(x)}">✓ dodane</button></li>`
    :`<li><span>${esc(x)}${on.has(nm(x))?' <i class="zal">(już na liście)</i>':''}</span><button data-z="radd" data-r="${r.id}" data-n="${esc(x)}">+ dodaj</button></li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis</button>`:''}</div>`}
  return h}
+const ZPROMPT='Wypisz wszystkie moje przepisy, które razem przygotowaliśmy, w dokładnie takim formacie – każde danie w osobnej linii, bez numeracji, bez nagłówków i bez komentarzy:\nNazwa dania: składnik ilość, składnik ilość, składnik\n\nPrzykład:\nBigos: kapusta kiszona 1 kg, kiełbasa 0,5 kg, grzyby suszone, przecier 1\nKrokiety: mąka 1 kg, jajka 6, mleko 1 l, mięso mielone 0,5 kg';
+/* "Bigos: kapusta, kiełbasa" w linii albo blok: nazwa, pod nią składniki (-, •, 1.) */
+function zImport(txt){const out=[];let curR=null;
+ const clean=l=>l.replace(/\*\*|__|`/g,'').replace(/^#+\s*/,'').trim();
+ for(let raw of String(txt).split(/\r?\n/)){const l=clean(raw);if(!l){curR=null;continue}
+  const bullet=l.match(/^(?:[-•*–]|\d+[.)])\s*(.+)$/);
+  if(bullet&&curR){curR.ing.push(bullet[1].trim());continue}
+  const m=l.match(/^([^:]{2,60}):\s*(.*)$/);
+  if(m){curR={name:m[1].replace(/^(?:[-•*–]|\d+[.)])\s*/,'').trim(),ing:m[2]?m[2].split(ZSPL).map(x=>x.trim().replace(/\.$/,'')).filter(Boolean):[]};out.push(curR);continue}
+  if(curR&&curR.ing.length&&!bullet){curR.ing.push(l);continue}
+  curR={name:l.replace(/^(?:[-•*–]|\d+[.)])\s*/,'').replace(/:$/,'').trim(),ing:[]};out.push(curR)}
+ let nw=0,up=0;for(const r of out){if(!r.ing.length||r.name.length>60)continue;const name=r.name.charAt(0).toUpperCase()+r.name.slice(1),ing=r.ing.join('\n');
+  const ex=Z.rec.find(x=>znorm(x.name)===znorm(name));if(ex){ex.ing=ing;up++}else{Z.rec.push({id:uid(),name,ing,t:Date.now()+nw});nw++}}
+ zSave();return[nw,up]}
+function recImport(){zEd=null;zRe=null;cur=null;$('#sheet').innerHTML=`<h2>Wklej przepisy<button data-z="close">Zamknij</button></h2>
+ <p class="hint" style="margin:0 0 10px">1. Skopiuj polecenie i wklej je w ChatGPT (w rozmowie, gdzie są Twoje przepisy).<br>2. Skopiuj jego odpowiedź i wklej poniżej.</p>
+ <div class="f"><button class="btn" data-z="rprompt">Skopiuj polecenie dla ChatGPT</button></div>
+ <label class="f"><span>Przepisy</span><textarea class="zi" id="r-imp" rows="9" placeholder="Bigos: kapusta kiszona 1 kg, kiełbasa 0,5 kg, przecier&#10;Krokiety: mąka 1 kg, jajka 6, mleko"></textarea></label>
+ <button class="btn main" data-z="rimpgo" style="width:100%">${IC.check}Dodaj przepisy</button>`;$('#ov').classList.add('on')}
 function recEdit(r){zRe=r;zEd=null;cur=null;$('#sheet').innerHTML=`<h2>${r.name?'Przepis':'Nowe danie'}<button data-z="close">Zamknij</button></h2>
  <label class="f"><span>Danie</span><input class="zi" id="r-n" value="${esc(r.name)}" placeholder="np. Bigos, Krokiety, Łazanki"></label>
  <label class="f"><span>Składniki – każdy w nowej linii</span><textarea class="zi" id="r-i" rows="8" placeholder="kapusta kiszona&#10;kiełbasa&#10;grzyby suszone&#10;śliwki suszone">${esc(r.ing)}</textarea></label>
@@ -671,7 +690,7 @@ async function zSend(){const todo=Z.items.filter(i=>!i.done);if(!todo.length)ret
 async function zGrab(){try{zLock=await navigator.wakeLock.request('screen');zLock.addEventListener('release',()=>{zLock=null});return true}catch(e){return false}}
 async function zWake(){if(zWant){zWant=false;if(zLock){try{await zLock.release()}catch(e){}}zLock=null;render();return}
  if(await zGrab()){zWant=true;toast('Ekran nie zgaśnie podczas zakupów')}else toast('Ten telefon nie pozwala trzymać włączonego ekranu');render()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b)return;const it=Z.items.find(i=>i.id===b.dataset.id);
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-z]');if(!b)return;const it=Z.items.find(i=>i.id===b.dataset.id);
  switch(b.dataset.z){
   case'tog':if(!it)return;it.done=!it.done;it.dt=Date.now();buzz();zSave();render();if(it.done&&!Z.items.some(i=>!i.done))toast('Wszystko kupione!');break;
   case'ed':if(it)zEdit(it);break;
@@ -685,6 +704,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b
   case'del':if(zEd){const x=zEd,i=Z.items.indexOf(x);Z.items.splice(i,1);zSave();zClose();toast('Usunięto: '+x.name,'Cofnij',()=>{Z.items.splice(i,0,x);zSave();render()})}break;
   case'rec':zSub=zSub==='rec'?'list':'rec';render();scrollTo(0,0);break;
   case'rtog':{const id=b.dataset.r;zOpenR.has(id)?zOpenR.delete(id):zOpenR.add(id);render();break}
+  case'rimp':recImport();break;
+  case'rprompt':try{await navigator.clipboard.writeText(ZPROMPT);toast('Skopiowane – wklej w ChatGPT')}catch(e){try{if(navigator.share)await navigator.share({text:ZPROMPT})}catch(_){}}break;
+  case'rimpgo':{const t=$('#r-imp').value;if(!t.trim()){$('#r-imp').focus();break}const[nw,up]=zImport(t);if(!nw&&!up){toast('Nie rozpoznałem przepisów. Każde danie: Nazwa: składnik, składnik');break}
+   zClose();zSub='rec';render();toast('Dodano przepisów: '+nw+(up?', zaktualizowano: '+up:''));break}
   case'rnew':recEdit({id:uid(),name:'',ing:'',t:Date.now()});break;
   case'red':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(r)recEdit(r);break}
   case'rsave':if(zRe){const r=zRe,n=$('#r-n').value.trim();if(!n){$('#r-n').focus();break}r.name=n.charAt(0).toUpperCase()+n.slice(1);r.ing=$('#r-i').value.trim();if(!Z.rec.includes(r))Z.rec.push(r);zSave();zClose();toast('Zapisano: '+r.name)}break;
@@ -704,7 +727,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=19,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=20,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
