@@ -153,7 +153,8 @@ nav button[aria-current=true]{color:var(--pink)}
 .zr .zo svg{width:20px;height:20px;flex:none;color:var(--mute);transition:transform .2s}.zr.open .zo svg{transform:rotate(90deg)}
 .zr .zo b{font-size:21px;overflow-wrap:anywhere}.zr .zo small{font-size:14px;color:var(--mute);font-weight:600;margin-left:auto;white-space:nowrap}
 .zr .zplus{flex:none;width:48px;height:48px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center}.zr .zplus svg{width:26px;height:26px}
-.zr .zok{flex:none;width:48px;height:48px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center}
+.zr .zok{flex:none;width:48px;height:48px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center}.zr .zok svg{width:24px;height:24px}
+.zr li button.zin{background:none;color:var(--green)}.zr .zal{font-style:normal;color:var(--mute);font-size:15px}
 .zr.open{padding-bottom:8px}.zr .zedit{display:block;margin:4px 14px 0;color:var(--mute);font-weight:600;height:40px}
 .zr ul{list-style:none;margin:0;padding:0 8px}.zr li{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;border-top:1px solid var(--line)}
 .zr li span{flex:1;font-size:18px;overflow-wrap:anywhere}.zr li em{font-style:normal;font-size:14px;font-weight:600;color:var(--green);white-space:nowrap}
@@ -589,12 +590,30 @@ function zParse(s){let t=s.trim().replace(/\s+/g,' '),q='',m;const U='(?:x|szt\\
  else if(m=t.match(new RegExp('^(.+?)\\s+[x×]?\\s*(\\d+(?:[.,]\\d+)?\\s*'+U+')$','i'))){t=m[1];q=m[2]}
  return{name:t.charAt(0).toUpperCase()+t.slice(1),qty:q.replace(/^x\s*/i,'').trim()}}
 function zRemember(name,cat){const k=znorm(name);const h=Z.hist[k]||{n:0};h.n++;h.name=name;h.cat=cat;h.t=Date.now();Z.hist[k]=h}
-function zAdd(txt){let n=0;
- for(const p of txt.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean)){const{name,qty}=zParse(p);if(!name)continue;n++;
-  const ex=Z.items.find(i=>znorm(i.name)===znorm(name));
-  if(ex){if(qty)ex.qty=qty;else if(ex.done)ex.qty='';if(ex.done){ex.done=false;ex.t=Date.now()}continue}
-  const cat=zCat(name);Z.items.push({id:uid(),name,qty,note:'',cat,done:false,t:Date.now()});zRemember(name,cat)}
+const ZSPL=/[;\n]+|(?<!\d),|,(?!\d)/;
+/* każdy produkt ma części: {s:'hand'|id przepisu, q:ilość}; ilość na liście to ich suma */
+function zP(i){if(!Array.isArray(i.parts))i.parts=[{s:'hand',q:i.qty||''}];return i.parts}
+function zNum(q){q=String(q||'').trim().replace(/^x\s*/i,'');if(!q)return{n:1,u:''};const m=q.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);if(!m)return null;
+ let u=m[2].toLowerCase().replace(/\.$/,'');if(u==='szt'||u==='x')u='';if(u==='opak')u='op';return{n:parseFloat(m[1].replace(',','.')),u}}
+function zQty(i){const ps=zP(i);if(ps.length===1)return ps[0].q||'';const nn=ps.map(p=>zNum(p.q));
+ const FAM={g:['kg',.001],dag:['kg',.01],kg:['kg',1],ml:['l',.001],l:['l',1]};
+ if(nn.every(x=>x&&FAM[x.u])&&nn.every(x=>FAM[x.u][0]===FAM[nn[0].u][0])&&!nn.every(x=>x.u===nn[0].u)){const base=FAM[nn[0].u][0];let t=nn.reduce((a,x)=>a+x.n*FAM[x.u][1],0);
+  const sm=base==='kg'?'g':'ml';const out=t>=1?[Math.round(t*100)/100,base]:[Math.round(t*1000),sm];return String(out[0]).replace('.',',')+' '+out[1]}
+ if(nn.every(x=>x&&x.u===nn[0].u)){const t=Math.round(nn.reduce((a,x)=>a+x.n,0)*100)/100;return String(t).replace('.',',')+(nn[0].u?' '+nn[0].u:'')}
+ return ps.map(p=>p.q||'1').join(' + ')}
+function zFix(i){i.qty=zQty(i)}
+function zAdd(txt,src){let n=0;src=src||'hand';
+ for(const p of txt.split(ZSPL).map(s=>s.trim()).filter(Boolean)){const{name,qty}=zParse(p);if(!name)continue;n++;
+  const ex=Z.items.find(i=>!i.done&&znorm(i.name)===znorm(name));
+  if(ex){const ps=zP(ex),k=ps.find(x=>x.s===src);if(k){if(src==='hand'&&qty)k.q=qty}else ps.push({s:src,q:qty});zFix(ex);continue}
+  const old=Z.items.find(i=>i.done&&znorm(i.name)===znorm(name));
+  if(old){old.done=false;old.t=Date.now();old.parts=[{s:src,q:qty}];zFix(old);continue}
+  const cat=zCat(name);Z.items.push({id:uid(),name,qty,parts:[{s:src,q:qty}],note:'',cat,done:false,t:Date.now()});zRemember(name,cat)}
  zSave();return n}
+/* zdejmij przepis z listy: usuwa jego części; produkt bez żadnej części znika */
+function zUnRec(id,only){let n=0;Z.items=Z.items.filter(i=>{if(i.done)return true;const ps=zP(i);if(!ps.some(p=>p.s===id))return true;
+  if(only&&znorm(i.name)!==only)return true;i.parts=ps.filter(p=>p.s!==id);n++;if(!i.parts.length)return false;zFix(i);return true});zSave();return n}
+const zHasR=(id,name)=>Z.items.some(i=>!i.done&&znorm(i.name)===name&&zP(i).some(p=>p.s===id));
 const ZIC={cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M8 9l4-6 4 6"/></svg>',
  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7M8 11h5"/></svg>',
@@ -607,16 +626,17 @@ function zSug(){const q=view==='shop'?znorm($('#q').value):'';const last=znorm(q
  return h.length?`<span>${last?'Pasuje:':'Często:'}</span>`+h.map(x=>`<button data-z="sug" data-n="${esc(x.name)}">+ ${esc(x.name)}</button>`).join(''):''}
 function zRow(i){return `<li class="z${i.done?' done':''}"><button class="zc" data-z="tog" data-id="${i.id}" aria-label="${i.done?'Odznacz':'Odhacz'} ${esc(i.name)}"><span>${IC.check}</span></button>
  <button class="zb" data-z="ed" data-id="${i.id}"><span class="zn">${esc(i.name)}${i.qty?`<b>${esc(i.qty)}</b>`:''}</span>${i.note?`<span class="zt">${esc(i.note)}</span>`:''}</button></li>`}
-const zIng=r=>String(r.ing||'').split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
+const zIng=r=>String(r.ing||'').split(ZSPL).map(s=>s.trim()).filter(Boolean);
 function recView(){const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.name)));
- let h=`<p class="hint" style="margin:4px 4px 10px">Stuknij nazwę dania, żeby zobaczyć składniki. Niebieski plus wrzuca na listę zakupów wszystko, czego brakuje.</p>
+ let h=`<p class="hint" style="margin:4px 4px 10px">Stuknij nazwę dania, żeby zobaczyć składniki. Niebieski plus wrzuca je na listę zakupów, zielony ptaszek zdejmuje je z listy. Te same produkty z kilku dań się sumują.</p>
  <button class="btn main" data-z="rnew" style="width:100%;margin-bottom:12px">${IC.plus}Nowe danie</button>`;
  if(!Z.rec.length)return h+`<div class="empty"><b>Brak przepisów</b>Dodaj danie, np. Bigos, i wypisz pod nim składniki – każdy w nowej linii.</div>`;
- for(const r of Z.rec.slice().sort((a,b)=>a.t-b.t)){const ing=zIng(r);const miss=ing.filter(x=>!on.has(znorm(zParse(x).name)));
-  const op=zOpenR.has(r.id),have=ing.length-miss.length;
-  h+=`<div class="zr${op?' open':''}"><h3><button class="zo" data-z="rtog" data-r="${r.id}" aria-expanded="${op}">${IC.right}<b>${esc(r.name)}</b><small>${ing.length?have+'/'+ing.length:''}</small></button>
-  ${miss.length?`<button class="zplus" data-z="rall" data-r="${r.id}" aria-label="Dodaj składniki: ${esc(r.name)}">${IC.plus}</button>`:ing.length?`<span class="zok" aria-label="Wszystko na liście">${IC.check}</span>`:''}</h3>
-  ${op?(ing.length?`<ul>${ing.map(x=>`<li><span>${esc(x)}</span>${on.has(znorm(zParse(x).name))?'<em>✓ na liście</em>':`<button data-z="radd" data-n="${esc(x)}">+ dodaj</button>`}</li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis</button>`:''}</div>`}
+ for(const r of Z.rec.slice().sort((a,b)=>a.t-b.t)){const ing=zIng(r);const nm=x=>znorm(zParse(x).name);
+  const mine=ing.filter(x=>zHasR(r.id,nm(x))).length,all=ing.length&&mine===ing.length,op=zOpenR.has(r.id);
+  h+=`<div class="zr${op?' open':''}"><h3><button class="zo" data-z="rtog" data-r="${r.id}" aria-expanded="${op}">${IC.right}<b>${esc(r.name)}</b><small>${mine?'na liście '+mine+'/'+ing.length:ing.length?ing.length+' skł.':''}</small></button>
+  ${!ing.length?'':all?`<button class="zok" data-z="roff" data-r="${r.id}" aria-label="Zdejmij z listy: ${esc(r.name)}">${IC.check}</button>`:`<button class="zplus" data-z="rall" data-r="${r.id}" aria-label="Dodaj na listę: ${esc(r.name)}">${IC.plus}</button>`}</h3>
+  ${op?(ing.length?`<ul>${ing.map(x=>zHasR(r.id,nm(x))?`<li><span>${esc(x)}</span><button class="zin" data-z="rone" data-r="${r.id}" data-n="${esc(nm(x))}" aria-label="Zdejmij z listy: ${esc(x)}">✓ dodane</button></li>`
+   :`<li><span>${esc(x)}${on.has(nm(x))?' <i class="zal">(już na liście)</i>':''}</span><button data-z="radd" data-r="${r.id}" data-n="${esc(x)}">+ dodaj</button></li>`).join('')}</ul>`:`<p>Brak składników.</p>`)+`<button class="zedit" data-z="red" data-r="${r.id}">Edytuj przepis</button>`:''}</div>`}
  return h}
 function recEdit(r){zRe=r;zEd=null;cur=null;$('#sheet').innerHTML=`<h2>${r.name?'Przepis':'Nowe danie'}<button data-z="close">Zamknij</button></h2>
  <label class="f"><span>Danie</span><input class="zi" id="r-n" value="${esc(r.name)}" placeholder="np. Bigos, Krokiety, Łazanki"></label>
@@ -656,7 +676,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b
   case'send':zSend();break;
   case'wake':zWake();break;
   case'close':zClose();break;
-  case'save':if(zEd){const ch=zEd.cat!==$('#z-c').value;zEd.name=$('#z-n').value.trim()||zEd.name;zEd.qty=$('#z-q').value.trim();zEd.cat=$('#z-c').value;zEd.note=$('#z-u').value.trim();
+  case'save':if(zEd){const ch=zEd.cat!==$('#z-c').value;zEd.name=$('#z-n').value.trim()||zEd.name;{const nq=$('#z-q').value.trim();if(nq!==zEd.qty){zEd.qty=nq;zEd.parts=[{s:'hand',q:nq}]}}zEd.cat=$('#z-c').value;zEd.note=$('#z-u').value.trim();
    const k=znorm(zEd.name);if(Z.hist[k])Z.hist[k].cat=zEd.cat;else zRemember(zEd.name,zEd.cat);zSave();zClose();if(ch)toast('Zapamiętam ten dział na przyszłość')}break;
   case'del':if(zEd){const x=zEd,i=Z.items.indexOf(x);Z.items.splice(i,1);zSave();zClose();toast('Usunięto: '+x.name,'Cofnij',()=>{Z.items.splice(i,0,x);zSave();render()})}break;
   case'rec':zSub=zSub==='rec'?'list':'rec';render();scrollTo(0,0);break;
@@ -665,9 +685,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b
   case'red':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(r)recEdit(r);break}
   case'rsave':if(zRe){const r=zRe,n=$('#r-n').value.trim();if(!n){$('#r-n').focus();break}r.name=n.charAt(0).toUpperCase()+n.slice(1);r.ing=$('#r-i').value.trim();if(!Z.rec.includes(r))Z.rec.push(r);zSave();zClose();toast('Zapisano: '+r.name)}break;
   case'rdel':if(zRe){const r=zRe,i=Z.rec.indexOf(r);Z.rec.splice(i,1);zSave();zClose();toast('Usunięto: '+r.name,'Cofnij',()=>{Z.rec.splice(i,0,r);zSave();render()})}break;
-  case'radd':{const n=zAdd(b.dataset.n);render();toast('Na liście: '+zParse(b.dataset.n).name);break}
-  case'rall':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(!r)break;const on=new Set(Z.items.filter(i=>!i.done).map(i=>znorm(i.name)));
-   const miss=zIng(r).filter(x=>!on.has(znorm(zParse(x).name)));const t0=Date.now();zAdd(miss.join('\n'));render();toast(r.name+': dodano na listę '+miss.length+(miss.length===1?' składnik':miss.length%10>=2&&miss.length%10<=4&&(miss.length%100<10||miss.length%100>=20)?' składniki':' składników'),'Cofnij',()=>{const k=new Set(miss.map(x=>znorm(zParse(x).name)));Z.items=Z.items.filter(i=>i.done||!k.has(znorm(i.name))||i.t<t0);zSave();render()});break}
+  case'radd':{zAdd(b.dataset.n,b.dataset.r);render();toast('Na liście: '+zParse(b.dataset.n).name);break}
+  case'rone':{zUnRec(b.dataset.r,b.dataset.n);render();break}
+  case'rall':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(!r)break;const add=zIng(r).filter(x=>!zHasR(r.id,znorm(zParse(x).name)));zAdd(add.join('\n'),r.id);render();
+   toast(r.name+' na liście zakupów. Rezygnujesz? Stuknij zielony ptaszek.');break}
+  case'roff':{const r=Z.rec.find(x=>x.id===b.dataset.r);if(!r)break;zUnRec(r.id);render();toast(r.name+': składniki zdjęte z listy');break}
   case'onoff':zOn=!zOn;try{localStorage.setItem(ZON,zOn?'1':'0')}catch(e){}if(!zOn&&view==='shop')view='list';backupSheet();render();toast(zOn?'Zakładka Zakupy włączona – jest na dole ekranu':'Zakładka Zakupy schowana. Lista zakupów zostaje w telefonie.');break;
  }});
 $('#ov').addEventListener('click',e=>{if(e.target===$('#ov')){zEd=null;zRe=null}},true);
@@ -678,7 +700,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=17,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=18,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
