@@ -624,13 +624,15 @@ function zRemember(name,cat){const k=znorm(name);const h=Z.hist[k]||{n:0};h.n++;
 const ZSPL=/[;\n]+|(?<!\d),|,(?!\d)/;
 /* każdy produkt ma części: {s:'hand'|id przepisu, q:ilość}; ilość na liście to ich suma */
 function zP(i){if(!Array.isArray(i.parts))i.parts=[{s:'hand',q:i.qty||''}];return i.parts}
-function zNum(q){q=String(q||'').trim().replace(/^x\s*/i,'');if(!q)return{n:1,u:''};const m=q.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);if(!m)return null;
- let u=m[2].toLowerCase().replace(/\.$/,'');if(u==='szt'||u==='x')u='';if(u==='opak')u='op';return{n:parseFloat(m[1].replace(',','.')),u}}
+function zNum(q){q=String(q||'').trim().replace(/^x\s*/i,'');if(!q)return{n:1,u:''};const m=q.match(/^(\d+(?:[.,]\d+)?)(?:\s*[–—-]\s*(\d+(?:[.,]\d+)?))?\s*(.*)$/);if(!m)return null;
+ /* "3–4 szt." liczymy jako 4; "1 duża", "2 szt." to sztuki; ząbki czosnku razem */
+ let u=m[3].toLowerCase().replace(/\.$/,''),pc=false;if(/^(?:szt|sztuk[ai]?|x|duż[aey]|dużych|mał[aey]|małych|średni[aeo]?|średnich)$/.test(u)){u='';pc=true}
+ if(u==='opak')u='op';if(/^ząb(?:ek|ki|ków)$/.test(u))u='ząbki';return{n:parseFloat((m[2]||m[1]).replace(',','.')),u,pc}}
 function zQty(i){const ps=zP(i);if(ps.length===1)return ps[0].q||'';const nn=ps.map(p=>zNum(p.q));
  const FAM={g:['kg',.001],dag:['kg',.01],kg:['kg',1],ml:['l',.001],l:['l',1]};
  if(nn.every(x=>x&&FAM[x.u])&&nn.every(x=>FAM[x.u][0]===FAM[nn[0].u][0])&&!nn.every(x=>x.u===nn[0].u)){const base=FAM[nn[0].u][0];let t=nn.reduce((a,x)=>a+x.n*FAM[x.u][1],0);
   const sm=base==='kg'?'g':'ml';const out=t>=1?[Math.round(t*100)/100,base]:[Math.round(t*1000),sm];return String(out[0]).replace('.',',')+' '+out[1]}
- if(nn.every(x=>x&&x.u===nn[0].u)){const t=Math.round(nn.reduce((a,x)=>a+x.n,0)*100)/100;return String(t).replace('.',',')+(nn[0].u?' '+nn[0].u:'')}
+ if(nn.every(x=>x&&x.u===nn[0].u)){const t=Math.round(nn.reduce((a,x)=>a+x.n,0)*100)/100;return String(t).replace('.',',')+(nn[0].u?' '+nn[0].u:nn.some(x=>x.pc)?' szt.':'')}
  return ps.map(p=>p.q||'1').join(' + ')}
 function zFix(i){i.qty=zQty(i)}
 function zAdd(txt,src){let n=0;src=src||'hand';
@@ -648,6 +650,7 @@ function zUnRec(id,only){let n=0;Z.items=Z.items.filter(i=>{if(i.done)return tru
 (function(){let ch=false;const seen={};
  for(const k of Object.keys(Z.hist)){const h=Z.hist[k],c=zParse(h.name||'').name;if(c&&c!==h.name){ch=true;delete Z.hist[k];const nk=znorm(c);if(!Z.hist[nk])Z.hist[nk]=Object.assign(h,{name:c,cat:zCat(c)})}}
  Z.items=Z.items.filter(i=>{if(/^[-•*–—]\s|\s[–—-](\s|$)/.test(i.name)){const{name,qty}=zParse(i.name);ch=true;i.name=name;if(qty&&!i.qty){i.qty=qty;i.parts=[{s:zP(i)[0].s,q:qty}]}else{zP(i)}i.cat=zCat(name)}
+  if(zP(i).length>1){const o=i.qty;zFix(i);if(o!==i.qty)ch=true}
   if(i.done)return true;const k=znorm(i.name),f=seen[k];if(!f){seen[k]=i;return true}
   ch=true;const fp=zP(f);for(const p of zP(i))if(!fp.some(x=>x.s===p.s))fp.push(p);zFix(f);return false});
  if(ch)zSave()})();
@@ -883,7 +886,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=29,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=30,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
