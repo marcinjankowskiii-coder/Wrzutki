@@ -47,6 +47,11 @@ h1{font:700 38px/1 Caveat,cursive;margin:0}
 .chips{display:flex;gap:8px;padding:12px 16px 4px;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chip{flex:none;height:36px;padding:0 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);font-size:17px;font-weight:500}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lists{display:flex;gap:8px;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none}.lists::-webkit-scrollbar{display:none}
+.lt{flex:none;height:42px;padding:0 14px;border-radius:12px;background:var(--pinkSoft);color:var(--ink);font-size:17px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.lt[aria-pressed=true]{background:var(--pink);color:#fff}.lt small{font-size:15px;opacity:.8}.lt svg{width:18px;height:18px}
+.lt.nw{background:var(--card);border:1px dashed var(--line);color:var(--pink)}
+.tag.lst{color:var(--pink)}.lph{display:flex;justify-content:space-between;align-items:baseline;margin:4px 4px 0;font-size:16px;color:var(--mute)}
 main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:8px;position:relative}
 .swbg{position:absolute;left:0;right:0;border-radius:14px;background:var(--green);color:#fff;display:flex;align-items:center;padding:0 20px;font-weight:700;font-size:18px;gap:6px;pointer-events:none}
@@ -209,6 +214,7 @@ nav button[aria-current=true]{color:var(--pink)}
     <button type="submit" class="ib go" id="go" aria-label="Dodaj"></button>
   </form>
 </header>
+<div class="lists" id="lists"></div>
 <div class="chips" id="chips"></div>
 <main id="main"></main>
 <nav id="nav"></nav>
@@ -272,11 +278,19 @@ async function put(t){mem.set(t.id,t);backup();for(let i=0;i<2;i++){if(!db)await
 async function del(id){mem.delete(id);backup();for(let i=0;i<2;i++){if(!db)await openDB();if(!db)return;try{tx('readwrite').delete(id);return}catch(e){db=null}}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
+/* ---------- kilka list: dodatkowe listy w localStorage 'wrzutki-listy'; zadanie ma pole list (brak = lista główna) ---------- */
+const LK='wrzutki-listy';let LISTS=[],LMAIN='Zadania',curL='';
+try{const j=JSON.parse(localStorage.getItem(LK));if(j){LISTS=Array.isArray(j.lists)?j.lists:[];LMAIN=j.main||LMAIN;curL=j.cur||''}}catch(e){}
+if(curL&&!LISTS.some(l=>l.id===curL))curL='';
+const lSaveAll=()=>{try{localStorage.setItem(LK,JSON.stringify({lists:LISTS,main:LMAIN,cur:curL}))}catch(e){}};
+const lOf=t=>t.list&&LISTS.some(l=>l.id===t.list)?t.list:'';
+const lName=id=>id?(LISTS.find(l=>l.id===id)||{}).name||'':LMAIN;
 let tasks=[],view='list',filter='all',calMonth=new Date(),calDay=today(),urls=new Map();
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function url(b){if(!b)return'';if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)}
 /* nowe zadanie zawsze ma termin (dziś, a w kalendarzu wybrany dzień) i dziedziczy filtr listy: Pilne = pilne, Ważne = wysoki */
-const fDef=()=>Object.assign({due:view==='cal'?calDay:today()},view==='list'?(filter==='urgent'?{urgent:true}:filter==='high'?{prio:1}:{}):{});
+/* w dodatkowej liście (checklista) nowe zadanie jest bez terminu */
+const fDef=()=>view==='list'&&curL?{list:curL}:Object.assign({due:view==='cal'?calDay:today()},view==='list'?(filter==='urgent'?{urgent:true}:filter==='high'?{prio:1}:{}):{});
 function newTask(o){const min=Math.min(0,...tasks.map(t=>t.order));const t=Object.assign({id:uid(),title:'',note:'',due:'',time:'',urgent:false,prio:2,photo:null,audio:null,done:false,doneAt:0,order:min-1,created:Date.now()},o);tasks.push(t);put(t);return t}
 function save(t){put(t);render()}
 
@@ -293,26 +307,27 @@ function nextDue(t){const r=t.rep;let d=parse(t.due||today());
 /* mark done; a repeating task gets its next copy right away (returns it) */
 function setDone(t,v){t.done=v;t.doneAt=Date.now();
  if(!v||!t.rep||(t.nextId&&tasks.some(x=>x.id===t.nextId)))return null;
- const n=newTask({title:t.title,note:t.note,urgent:t.urgent,prio:t.prio,time:t.time,reminder:!!t.reminder,rep:JSON.parse(JSON.stringify(t.rep)),photo:t.photo,audio:t.audio,due:nextDue(t),order:t.order,pet:t.pet});
+ const n=newTask({title:t.title,note:t.note,urgent:t.urgent,prio:t.prio,time:t.time,reminder:!!t.reminder,rep:JSON.parse(JSON.stringify(t.rep)),photo:t.photo,audio:t.audio,due:nextDue(t),order:t.order,pet:t.pet,list:t.list});
  t.nextId=n.id;put(t);return n}
 function doneToast(t,n){toast('Zrobione: '+(t.title||'zadanie')+(n?'. Następne: '+nice(n.due,n.time):''),'Cofnij',()=>{t.done=false;
  if(n&&!n.done){del(n.id);tasks=tasks.filter(x=>x!==n);t.nextId=null}save(t)})}
 
 /* ---------- rendering ---------- */
 const FILTERS=[['all','Wszystkie'],['today','Na dziś'],['urgent','Pilne'],['high','Ważne']];
-function match(t){if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
+/* „Wszystkie” = tylko lista główna; Na dziś / Pilne / Ważne zbierają zadania ze wszystkich list */
+function match(t){if(filter==='all')return!lOf(t);if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
 function item(t,dragable){
  const late=t.due&&!t.done&&t.due<today();
  return `<li class="t${t.urgent?' urgent':''}${t.done?' done':''}" data-id="${t.id}" style="--pc:${PRIO[t.prio].c}">
  <button class="body" data-act="open"><span class="title">${esc(t.title)||'<i>Bez tytułu</i>'}</span>
  <span class="meta">${t.urgent?`<span class="tag red">${IC.bolt}Pilne</span>`:''}
  ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}${t.rep?`<span class="tag">${IC.rep}${esc(repLabel(t.rep))}</span>`:''}
- <span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
+ ${lOf(t)&&!(view==='list'&&curL)?`<span class="tag lst">${IC.list}${esc(lName(lOf(t)))}</span>`:''}<span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
  ${t.photo?`<img class="thumb" src="${url(t.photo)}" alt="" data-act="big">`:''}
  ${dragable?`<span class="handle" aria-label="Przeciągnij, aby zmienić kolejność">${IC.grip}</span>`:''}</li>`}
 function render(){
- const open=tasks.filter(t=>!t.done);
- $('#count').textContent=open.length?open.length+(open.length===1?' zadanie':open.length%10>=2&&open.length%10<=4&&(open.length%100<10||open.length%100>=20)?' zadania':' zadań'):'Czysto!';
+ const open=tasks.filter(t=>!t.done);const cnt=view==='list'?open.filter(t=>lOf(t)===curL).length:open.length;
+ $('#count').textContent=cnt?cnt+(cnt===1?' zadanie':cnt%10>=2&&cnt%10<=4&&(cnt%100<10||cnt%100>=20)?' zadania':' zadań'):'Czysto!';
  if(view==='shop'&&!zOn)view='list';if(view==='pets'&&!pOn)view='list';
  const NAV=[['list','Lista',IC.list],['cal','Kalendarz',IC.cal],['done','Zrobione',IC.done]];if(zOn)NAV.push(['shop','Zakupy',ZIC.cart]);if(pOn)NAV.push(['pets','Zwierzak',PIC.paw]);
  $('#nav').style.gridTemplateColumns='repeat('+NAV.length+',1fr)';
@@ -321,10 +336,14 @@ function render(){
  if(pv){const n=P.pets.length;$('#count').textContent=n?(n===1?'1 zwierzak':n+' zwierzaki'):'Zwierzak'}
  if(shop){const n=Z.items.filter(i=>!i.done).length;$('#count').textContent=n?'Kupić: '+n:'Kupione!'}
  $('#nav').innerHTML=NAV.map(([k,n,i])=>`<button data-v="${k}" aria-current="${view===k}">${i}${n}</button>`).join('');
- $('#chips').style.display=view==='list'?'':'none';
+ $('#lists').style.display=view==='list'?'':'none';
+ $('#lists').innerHTML=[''].concat(LISTS.map(l=>l.id)).map(id=>{const n=open.filter(t=>lOf(t)===id).length,on=curL===id;
+  return `<button class="lt" data-l="pick" data-id="${id}" aria-pressed="${on}">${esc(lName(id))}${n?` <small>${n}</small>`:''}${on?' <small aria-label="Zmień nazwę lub usuń">⋯</small>':''}</button>`}).join('')+`<button class="lt nw" data-l="new">${IC.plus}${LISTS.length?'Lista':'Nowa lista'}</button>`;
+ $('#chips').style.display=view==='list'&&!curL?'':'none';
  $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${n}${k==='urgent'?' ('+open.filter(t=>t.urgent).length+')':''}</button>`).join('');
  let h='';
- if(view==='list'){
+ if(view==='list'&&curL)h=lView();
+ else if(view==='list'){
   const l=open.filter(match).sort((a,b)=>(!!b.urgent-!!a.urgent)||a.order-b.order);/* pilne zawsze na górze */
   if(tasks.some(t=>t.sample))h+=`<div class="sample"><span>To przykładowe wrzutki, żeby było widać jak to działa.</span><button data-act="clearSample">Usuń przykłady</button></div>`;
   h+=l.length?`<ul class="list" id="ul">${l.map(t=>item(t,true)).join('')}</ul>`:`<div class="empty"><b>Nic tu nie ma</b>Wpisz wrzutkę u góry albo nagraj ją głosem.</div>`;
@@ -334,6 +353,43 @@ function render(){
  }else if(view==='shop')h=shopView();else if(view==='pets')h=petView();else h=calendar();
  $('#main').innerHTML=h;
 }
+function lView(){const mine=tasks.filter(t=>lOf(t)===curL);
+ const op=mine.filter(t=>!t.done).sort((a,b)=>(!!b.urgent-!!a.urgent)||a.order-b.order),dn=mine.filter(t=>t.done).sort((a,b)=>a.doneAt-b.doneAt);
+ if(!mine.length)return `<div class="empty"><b>Lista „${esc(lName(curL))}” jest pusta</b>Wpisz u góry, co jest do zrobienia. Każde zadanie to osobny punkt do odhaczenia.</div>`;
+ let h=`<div class="lph"><span>Zrobione ${dn.length} z ${mine.length}</span></div><div class="zp"><i style="width:${dn.length/mine.length*100}%"></i></div>`;
+ h+=op.length?`<ul class="list" id="ul">${op.map(t=>item(t,true)).join('')}</ul>`:`<div class="empty"><b>Wszystko odhaczone!</b></div>`;
+ if(dn.length)h+=`<div class="zh">Odhaczone (${dn.length})</div><ul class="list">${dn.map(t=>item(t,false)).join('')}</ul>
+  <div class="row" style="margin-top:14px"><button class="btn" data-l="unall">Odznacz wszystkie</button><button class="btn del" data-l="clr">${IC.trash}Usuń odhaczone</button></div>`;
+ return h}
+let lEd=null;
+function lEdit(id){cur=null;lEd={id};const nw=id===null,n=nw?0:tasks.filter(t=>lOf(t)===id).length;
+ $('#sheet').innerHTML=`<h2>${nw?'Nowa lista':'Lista'}<button data-l="save">${nw?'Utwórz':'Gotowe'}</button></h2>
+ <label class="f"><span>Nazwa listy</span><input class="zi" id="l-n" value="${nw?'':esc(lName(id))}" placeholder="np. Filo Rosso, Remont, Wyjazd" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
+ ${nw?`<p class="hint" style="margin:0">Każda lista ma swoje zadania, jak osobna checklista. Nowe zadania w niej są bez terminu. Pilne i te z terminem na dziś zobaczysz też w „Na dziś” i „Pilne” na liście ${esc(LMAIN)}.</p>`
+ :id?`<div class="row" style="margin-top:8px"><button class="btn del" data-l="del">${IC.trash}Usuń listę${n?' i '+n+' '+(n===1?'zadanie':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'zadania':'zadań'):''}</button></div>`
+ :'<p class="hint" style="margin:0">To lista główna. Możesz zmienić jej nazwę, ale nie da się jej usunąć.</p>'}`;
+ $('#ov').classList.add('on');if(nw)setTimeout(()=>$('#l-n').focus(),50)}
+function lClose(){lEd=null;$('#ov').classList.remove('on');render()}
+function lSave(){if(!lEd)return;const v=$('#l-n').value.trim(),id=lEd.id;
+ if(id===null){if(!v){$('#l-n').focus();toast('Wpisz nazwę listy');return}const l={id:uid(),name:v};LISTS.push(l);curL=l.id;view='list';lSaveAll();lClose();scrollTo(0,0);
+  if(LISTS.length===1)toast('Lista „'+v+'” gotowa. Stuknij jej nazwę jeszcze raz, żeby ją zmienić albo usunąć.','',null,6000);else toast('Lista „'+v+'” gotowa');return}
+ if(v){if(id)LISTS.find(l=>l.id===id).name=v;else LMAIN=v;lSaveAll()}lClose()}
+$('#ov').addEventListener('click',e=>{if(e.target===$('#ov')&&lEd){if(lEd.id!==null)lSave();lEd=null}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='l-n'){e.preventDefault();lSave()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b)return;
+ switch(b.dataset.l){
+  case'pick':{const id=b.dataset.id;if(id===curL){lEdit(id);break}curL=id;lSaveAll();render();scrollTo(0,0);break}
+  case'new':lEdit(null);break;
+  case'save':lSave();break;
+  case'del':{if(!b.dataset.sure){b.dataset.sure='1';b.lastChild.textContent=' Na pewno? Stuknij jeszcze raz';break}
+   const id=lEd.id,i=LISTS.findIndex(l=>l.id===id),l=LISTS[i],gone=tasks.filter(t=>t.list===id);LISTS.splice(i,1);curL='';lSaveAll();
+   gone.forEach(t=>del(t.id));tasks=tasks.filter(t=>t.list!==id);lClose();
+   toast('Usunięto listę „'+l.name+'”','Cofnij',()=>{LISTS.splice(i,0,l);curL=id;lSaveAll();gone.forEach(t=>{tasks.push(t);put(t)});render()});break}
+  case'unall':{const d=tasks.filter(t=>t.done&&lOf(t)===curL);d.forEach(t=>{t.done=false;put(t)});render();
+   toast('Odznaczono: '+d.length,'Cofnij',()=>{d.forEach(t=>{t.done=true;put(t)});render()});break}
+  case'clr':{const d=tasks.filter(t=>t.done&&lOf(t)===curL);d.forEach(t=>del(t.id));tasks=tasks.filter(t=>!d.includes(t));render();
+   toast('Usunięto odhaczone: '+d.length,'Cofnij',()=>{d.forEach(t=>{tasks.push(t);put(t)});render()});break}
+ }});
 function calendar(){
  const y=calMonth.getFullYear(),m=calMonth.getMonth();
  const first=new Date(y,m,1),start=new Date(y,m,1-((first.getDay()+6)%7));
@@ -472,8 +528,9 @@ try{if(!localStorage.getItem('wrzutki-podpowiedz-przesun')){localStorage.setItem
 let cur=null,isNew=false,sheetRec=false;
 function openSheet(id,fresh){cur=tasks.find(t=>t.id===id);isNew=!!fresh;drawSheet();$('#ov').classList.add('on');if(fresh)setTimeout(()=>$('#s-title')?.focus(),50)}
 function repSync(t,nd){if(t.rep&&t.rep.t==='month'&&nd&&nd!==t.due)t.rep.md=parse(nd).getDate()}
+function lPick(t){const s=$('#s-list');if(s){if(s.value)t.list=s.value;else delete t.list}}
 function closeSheet(){if(sheetRec){stopRec();sheetRec=false}
- if(cur){cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();if(cur.due!==$('#s-due').value||cur.time!==$('#s-time').value)cur.alerted=false;repSync(cur,$('#s-due').value);cur.due=$('#s-due').value;cur.time=$('#s-time').value;if(cur.rep&&!cur.due)cur.due=today();
+ if(cur){lPick(cur);cur.title=$('#s-title').value.trim();cur.note=$('#s-note').value.trim();if(cur.due!==$('#s-due').value||cur.time!==$('#s-time').value)cur.alerted=false;repSync(cur,$('#s-due').value);cur.due=$('#s-due').value;cur.time=$('#s-time').value;if(cur.rep&&!cur.due)cur.due=today();
   if(isNew&&!cur.title&&!cur.photo&&!cur.audio){del(cur.id);tasks=tasks.filter(t=>t!==cur)}else put(cur)}
  cur=null;$('#ov').classList.remove('on');render()}
 function drawSheet(){const t=cur;
@@ -489,6 +546,7 @@ function drawSheet(){const t=cur;
  <div class="f"><span>Powtarzaj</span><div class="quick">${[['','Nie'],['day','Codziennie'],['days','Wybrane dni'],['week','Co tydzień'],['month','Co miesiąc']].map(([k,n])=>`<button data-s="rep" data-r="${k}" aria-pressed="${((t.rep&&t.rep.t)||'')===k}">${n}</button>`).join('')}</div>
   ${t.rep&&t.rep.t==='days'?`<div class="wd" style="margin-top:4px">${WK.map(d=>`<button data-s="wd" data-d="${d}" aria-pressed="${t.rep.d.includes(d)}" aria-label="${['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'][d]}">${DN[d]}</button>`).join('')}</div>`:''}
   ${t.rep?`<p class="hint" style="margin:0">Po odhaczeniu od razu pojawi się następne: ${esc(nice(nextDue(t)))}${t.reminder?' (z przypomnieniem)':''}.</p>`:''}</div>
+ ${LISTS.length?`<label class="f"><span>Lista</span><select class="zi" id="s-list" aria-label="Lista">${[''].concat(LISTS.map(l=>l.id)).map(id=>`<option value="${id}"${lOf(t)===id?' selected':''}>${esc(lName(id))}</option>`).join('')}</select></label>`:''}
  <label class="f"><span>Notatka</span><textarea id="s-note" rows="3" placeholder="Szczegóły, numer, adres…">${esc(t.note)}</textarea></label>
  <div class="f"><span>Zdjęcie i nagranie</span><div class="media">
   ${t.photo?`<div class="mrow"><img src="${url(t.photo)}" alt="Zdjęcie do zadania" data-s="big"><button class="x" data-s="rmPhoto" aria-label="Usuń zdjęcie">${IC.trash}</button></div>`:''}
@@ -497,7 +555,7 @@ function drawSheet(){const t=cur;
   <button class="btn" data-s="rec" id="s-rec">${sheetRec?IC.stop+'Zakończ':IC.mic+(t.audio?'Nagraj od nowa':'Nagraj głos')}</button></div></div></div>
  <div class="row" style="margin-top:8px"><button class="btn del" data-s="del">${IC.trash}Usuń</button><button class="btn main" data-s="doneT">${IC.check}${t.done?'Przywróć':'Zrobione'}</button></div>`}
 $('#ov').addEventListener('click',async e=>{if(e.target===$('#ov'))return closeSheet();
- const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{t.title=$('#s-title').value;t.note=$('#s-note').value;if(t.due!==$('#s-due').value||t.time!==$('#s-time').value)t.alerted=false;repSync(t,$('#s-due').value);t.due=$('#s-due').value;t.time=$('#s-time').value};
+ const b=e.target.closest('[data-s]');if(!b)return;const t=cur;const keep=()=>{lPick(t);t.title=$('#s-title').value;t.note=$('#s-note').value;if(t.due!==$('#s-due').value||t.time!==$('#s-time').value)t.alerted=false;repSync(t,$('#s-due').value);t.due=$('#s-due').value;t.time=$('#s-time').value};
  switch(b.dataset.s){
   case'close':closeSheet();break;
   case'urgent':keep();t.urgent=!t.urgent;drawSheet();break;
@@ -557,7 +615,7 @@ function backupSheet(){cur=null;$('#sheet').innerHTML=`<h2>Opcje<button data-k="
  <div class="opt"><span><b>Zakładka Zwierzak</b><small>Karta pupila, przypomnienia o szczepieniach i odrobaczaniu, karma, która sama trafia do zakupów.</small></span><button class="sw2" role="switch" aria-checked="${pOn}" aria-label="Zakładka Zwierzak" data-p="onoff"></button></div>
  <div class="f"><button class="btn main" data-k="link">${ZIC.send}Udostępnij link do Wrzutek</button><span class="hint" style="margin:0">Wyślij komuś apkę, np. przez WhatsApp. Każdy ma swoje własne zadania – Twoich nie zobaczy.</span></div>
  <h3 style="margin:18px 0 8px;font-size:19px">Kopia zapasowa</h3>
- <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też zdjęcia, nagrania, listę zakupów i zwierzaki. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
+ <p class="hint" style="margin:0 0 14px">Masz ${tasks.length} zadań. Kopia zawiera też listy, zdjęcia, nagrania, zakupy i zwierzaki. Zapisz ją w Plikach albo wyślij sobie, np. mailem.</p>
  <div class="f"><button class="btn main" data-k="save">${IC.done}Zapisz kopię</button></div>
  <div class="f"><button class="btn" data-k="load">Przywróć z kopii</button><span class="hint" style="margin:0">Dodaje zadania z pliku kopii. Nic nie kasuje.</span></div>
  <div class="f"><button class="btn" data-k="text">Wyślij listę jako tekst (Notatki)</button></div>`;$('#ov').classList.add('on')}
@@ -568,14 +626,15 @@ $('#sheet').addEventListener('click',async e=>{const b=e.target.closest('[data-k
  switch(b.dataset.k){
   case'close':$('#ov').classList.remove('on');break;
   case'save':{b.disabled=true;const data=[];for(const t of tasks)data.push(Object.assign({},t,{photo:await b64(t.photo),audio:await b64(t.audio)}));b.disabled=false;
-   const d=new Date(),name='wrzutki-kopia-'+ymd(d)+'.json';const file=new File([JSON.stringify({app:'wrzutki',v:1,saved:Date.now(),tasks:data,zakupy:Z,zwierzaki:P})],name,{type:'application/json'});
+   const d=new Date(),name='wrzutki-kopia-'+ymd(d)+'.json';const file=new File([JSON.stringify({app:'wrzutki',v:1,saved:Date.now(),tasks:data,zakupy:Z,zwierzaki:P,listy:{lists:LISTS,main:LMAIN}})],name,{type:'application/json'});
    if(!(await share(file))){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),3000)}
    try{localStorage.setItem('wrzutki-ostatnia-kopia',String(Date.now()))}catch(e){}toast('Kopia gotowa');break}
   case'load':$('#restoreIn').click();break;
   case'link':{const u='https://marcinjankowskiii-coder.github.io/Wrzutki/',t='Wrzutki – prosta apka na zadania i zakupy. Otwórz w Safari i wybierz „Dodaj do ekranu początkowego”:';
    try{if(navigator.share){await navigator.share({title:'Wrzutki',text:t,url:u});break}}catch(e){if(e&&e.name==='AbortError')break}
    try{await navigator.clipboard.writeText(t+' '+u);toast('Link skopiowany – wklej w wiadomości')}catch(e){toast(u,'',null,8000)}break}
-  case'text':{const l=tasks.filter(t=>!t.done).sort((a,b)=>a.order-b.order).map(t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.rep?' ('+repLabel(t.rep).toLowerCase()+')':'')+(t.note?'\n   '+t.note:''));
+  case'text':{const ln=t=>'☐ '+(t.urgent?'[PILNE] ':'')+t.title+(t.due?' – '+nice(t.due,t.time):'')+(t.rep?' ('+repLabel(t.rep).toLowerCase()+')':'')+(t.note?'\n   '+t.note:'');
+   const l=[];[''].concat(LISTS.map(x=>x.id)).forEach(id=>{const g=tasks.filter(t=>!t.done&&lOf(t)===id).sort((a,b)=>a.order-b.order).map(ln);if(!g.length)return;if(LISTS.length)l.push((l.length?'\n':'')+lName(id).toUpperCase());l.push(...g)});
    const txt='Wrzutki '+new Date().toLocaleDateString('pl-PL')+'\n\n'+l.join('\n');if(!(await share(null,txt))){try{await navigator.clipboard.writeText(txt);toast('Skopiowano – wklej w Notatkach')}catch(e){toast('Nie udało się udostępnić')}}break}
  }});
 $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -583,6 +642,7 @@ $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
   for(const r of list){if(!r||!r.id)continue;const t=Object.assign({},r,{photo:await unb64(r.photo),audio:await unb64(r.audio)});
    const i=tasks.findIndex(x=>x.id===t.id);if(i>=0)tasks[i]=t;else{tasks.push(t);n++}put(t)}
   if(j.zakupy&&Array.isArray(j.zakupy.items)){const ids=new Set(Z.items.map(i=>i.id));Z.items.push(...j.zakupy.items.filter(i=>i&&i.id&&!ids.has(i.id)));Z.hist=Object.assign({},j.zakupy.hist||{},Z.hist);zSave()}
+  if(j.listy&&Array.isArray(j.listy.lists)){const ids=new Set(LISTS.map(l=>l.id));LISTS.push(...j.listy.lists.filter(l=>l&&l.id&&!ids.has(l.id)));lSaveAll()}
   if(j.zwierzaki&&Array.isArray(j.zwierzaki.pets)){const ids=new Set(P.pets.map(x=>x.id));P.pets.push(...j.zwierzaki.pets.filter(x=>x&&x.id&&!ids.has(x.id)));pSave()}
   $('#ov').classList.remove('on');render();toast('Przywrócono. Nowych zadań: '+n)}catch(err){toast('To nie jest plik kopii Wrzutek')}};
 
@@ -896,7 +956,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=31,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=32,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
