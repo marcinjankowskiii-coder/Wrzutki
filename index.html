@@ -51,7 +51,7 @@ h1{font:700 38px/1 Caveat,cursive;margin:0}
 .lt{flex:none;height:42px;padding:0 14px;border-radius:12px;background:var(--pinkSoft);color:var(--ink);font-size:17px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .lt[aria-pressed=true]{background:var(--pink);color:#fff}.lt small{font-size:15px;opacity:.8}.lt svg{width:18px;height:18px}
 .lt.nw{background:var(--card);border:1px dashed var(--line);color:var(--pink)}
-.tag.lst{color:var(--pink)}.lph{display:flex;justify-content:space-between;align-items:baseline;margin:4px 4px 0;font-size:16px;color:var(--mute)}
+.tag.lst{color:var(--pink)}
 main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:8px;position:relative}
 .swbg{position:absolute;left:0;right:0;border-radius:14px;background:var(--green);color:#fff;display:flex;align-items:center;padding:0 20px;font-weight:700;font-size:18px;gap:6px;pointer-events:none}
@@ -289,8 +289,8 @@ let tasks=[],view='list',filter='all',calMonth=new Date(),calDay=today(),urls=ne
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function url(b){if(!b)return'';if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)}
 /* nowe zadanie zawsze ma termin (dziś, a w kalendarzu wybrany dzień) i dziedziczy filtr listy: Pilne = pilne, Ważne = wysoki */
-/* w dodatkowej liście (checklista) nowe zadanie jest bez terminu */
-const fDef=()=>view==='list'&&curL?{list:curL}:Object.assign({due:view==='cal'?calDay:today()},view==='list'?(filter==='urgent'?{urgent:true}:filter==='high'?{prio:1}:{}):{});
+/* każda lista działa jak główna; zadanie dodane w liście trafia do niej */
+const fDef=()=>Object.assign({due:view==='cal'?calDay:today()},view==='list'&&curL?{list:curL}:{},view==='list'?(filter==='urgent'?{urgent:true}:filter==='high'?{prio:1}:{}):{});
 function newTask(o){const min=Math.min(0,...tasks.map(t=>t.order));const t=Object.assign({id:uid(),title:'',note:'',due:'',time:'',urgent:false,prio:2,photo:null,audio:null,done:false,doneAt:0,order:min-1,created:Date.now()},o);tasks.push(t);put(t);return t}
 function save(t){put(t);render()}
 
@@ -314,15 +314,15 @@ function doneToast(t,n){toast('Zrobione: '+(t.title||'zadanie')+(n?'. Następne:
 
 /* ---------- rendering ---------- */
 const FILTERS=[['all','Wszystkie'],['today','Na dziś'],['urgent','Pilne'],['high','Ważne']];
-/* „Wszystkie” = tylko lista główna; Na dziś / Pilne / Ważne zbierają zadania ze wszystkich list */
-function match(t){if(filter==='all')return!lOf(t);if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
+/* każda lista ma swoje filtry: Wszystkie / Na dziś / Pilne / Ważne dotyczą tylko otwartej listy */
+function match(t){if(lOf(t)!==curL)return false;if(filter==='today')return t.due&&t.due<=today();if(filter==='urgent')return t.urgent;if(filter==='high')return t.prio===1;return true}
 function item(t,dragable){
  const late=t.due&&!t.done&&t.due<today();
  return `<li class="t${t.urgent?' urgent':''}${t.done?' done':''}" data-id="${t.id}" style="--pc:${PRIO[t.prio].c}">
  <button class="body" data-act="open"><span class="title">${esc(t.title)||'<i>Bez tytułu</i>'}</span>
  <span class="meta">${t.urgent?`<span class="tag red">${IC.bolt}Pilne</span>`:''}
  ${t.due?`<span class="tag${late?' late':''}">${IC.cal}${esc(nice(t.due,t.time))}</span>`:''}${t.rep?`<span class="tag">${IC.rep}${esc(repLabel(t.rep))}</span>`:''}
- ${lOf(t)&&!(view==='list'&&curL)?`<span class="tag lst">${IC.list}${esc(lName(lOf(t)))}</span>`:''}<span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
+ ${lOf(t)&&view!=='list'?`<span class="tag lst">${IC.list}${esc(lName(lOf(t)))}</span>`:''}<span>${PRIO[t.prio].n}</span>${t.reminder&&t.due?`<span class="tag">${IC.bell}</span>`:''}${t.audio?`<span class="tag">${IC.note}Głos</span>`:''}${t.note?'<span>· notatka</span>':''}</span></button>
  ${t.photo?`<img class="thumb" src="${url(t.photo)}" alt="" data-act="big">`:''}
  ${dragable?`<span class="handle" aria-label="Przeciągnij, aby zmienić kolejność">${IC.grip}</span>`:''}</li>`}
 function render(){
@@ -339,13 +339,12 @@ function render(){
  $('#lists').style.display=view==='list'?'':'none';
  $('#lists').innerHTML=[''].concat(LISTS.map(l=>l.id)).map(id=>{const n=open.filter(t=>lOf(t)===id).length,on=curL===id;
   return `<button class="lt" data-l="pick" data-id="${id}" aria-pressed="${on}">${esc(lName(id))}${n?` <small>${n}</small>`:''}${on?' <small aria-label="Zmień nazwę lub usuń">⋯</small>':''}</button>`}).join('')+`<button class="lt nw" data-l="new">${IC.plus}${LISTS.length?'Lista':'Nowa lista'}</button>`;
- $('#chips').style.display=view==='list'&&!curL?'':'none';
- $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${n}${k==='urgent'?' ('+open.filter(t=>t.urgent).length+')':''}</button>`).join('');
+ $('#chips').style.display=view==='list'?'':'none';
+ $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${n}${k==='urgent'?' ('+open.filter(t=>t.urgent&&lOf(t)===curL).length+')':''}</button>`).join('');
  let h='';
- if(view==='list'&&curL)h=lView();
- else if(view==='list'){
+ if(view==='list'){
   const l=open.filter(match).sort((a,b)=>(!!b.urgent-!!a.urgent)||a.order-b.order);/* pilne zawsze na górze */
-  if(tasks.some(t=>t.sample))h+=`<div class="sample"><span>To przykładowe wrzutki, żeby było widać jak to działa.</span><button data-act="clearSample">Usuń przykłady</button></div>`;
+  if(!curL&&tasks.some(t=>t.sample))h+=`<div class="sample"><span>To przykładowe wrzutki, żeby było widać jak to działa.</span><button data-act="clearSample">Usuń przykłady</button></div>`;
   h+=l.length?`<ul class="list" id="ul">${l.map(t=>item(t,true)).join('')}</ul>`:`<div class="empty"><b>Nic tu nie ma</b>Wpisz wrzutkę u góry albo nagraj ją głosem.</div>`;
  }else if(view==='done'){
   const l=tasks.filter(t=>t.done).sort((a,b)=>b.doneAt-a.doneAt);
@@ -353,19 +352,11 @@ function render(){
  }else if(view==='shop')h=shopView();else if(view==='pets')h=petView();else h=calendar();
  $('#main').innerHTML=h;
 }
-function lView(){const mine=tasks.filter(t=>lOf(t)===curL);
- const op=mine.filter(t=>!t.done).sort((a,b)=>(!!b.urgent-!!a.urgent)||a.order-b.order),dn=mine.filter(t=>t.done).sort((a,b)=>a.doneAt-b.doneAt);
- if(!mine.length)return `<div class="empty"><b>Lista „${esc(lName(curL))}” jest pusta</b>Wpisz u góry, co jest do zrobienia. Każde zadanie to osobny punkt do odhaczenia.</div>`;
- let h=`<div class="lph"><span>Zrobione ${dn.length} z ${mine.length}</span></div><div class="zp"><i style="width:${dn.length/mine.length*100}%"></i></div>`;
- h+=op.length?`<ul class="list" id="ul">${op.map(t=>item(t,true)).join('')}</ul>`:`<div class="empty"><b>Wszystko odhaczone!</b></div>`;
- if(dn.length)h+=`<div class="zh">Odhaczone (${dn.length})</div><ul class="list">${dn.map(t=>item(t,false)).join('')}</ul>
-  <div class="row" style="margin-top:14px"><button class="btn" data-l="unall">Odznacz wszystkie</button><button class="btn del" data-l="clr">${IC.trash}Usuń odhaczone</button></div>`;
- return h}
 let lEd=null;
 function lEdit(id){cur=null;lEd={id};const nw=id===null,n=nw?0:tasks.filter(t=>lOf(t)===id).length;
  $('#sheet').innerHTML=`<h2>${nw?'Nowa lista':'Lista'}<button data-l="save">${nw?'Utwórz':'Gotowe'}</button></h2>
  <label class="f"><span>Nazwa listy</span><input class="zi" id="l-n" value="${nw?'':esc(lName(id))}" placeholder="np. Filo Rosso, Remont, Wyjazd" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
- ${nw?`<p class="hint" style="margin:0">Każda lista ma swoje zadania, jak osobna checklista. Nowe zadania w niej są bez terminu. Pilne i te z terminem na dziś zobaczysz też w „Na dziś” i „Pilne” na liście ${esc(LMAIN)}.</p>`
+ ${nw?`<p class="hint" style="margin:0">Nowa lista wygląda i działa tak samo jak ${esc(LMAIN)}: ma swoje zadania i swoje filtry Wszystkie, Na dziś, Pilne i Ważne.</p>`
  :id?`<div class="row" style="margin-top:8px"><button class="btn del" data-l="del">${IC.trash}Usuń listę${n?' i '+n+' '+(n===1?'zadanie':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'zadania':'zadań'):''}</button></div>`
  :'<p class="hint" style="margin:0">To lista główna. Możesz zmienić jej nazwę, ale nie da się jej usunąć.</p>'}`;
  $('#ov').classList.add('on');if(nw)setTimeout(()=>$('#l-n').focus(),50)}
@@ -385,10 +376,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b
    const id=lEd.id,i=LISTS.findIndex(l=>l.id===id),l=LISTS[i],gone=tasks.filter(t=>t.list===id);LISTS.splice(i,1);curL='';lSaveAll();
    gone.forEach(t=>del(t.id));tasks=tasks.filter(t=>t.list!==id);lClose();
    toast('Usunięto listę „'+l.name+'”','Cofnij',()=>{LISTS.splice(i,0,l);curL=id;lSaveAll();gone.forEach(t=>{tasks.push(t);put(t)});render()});break}
-  case'unall':{const d=tasks.filter(t=>t.done&&lOf(t)===curL);d.forEach(t=>{t.done=false;put(t)});render();
-   toast('Odznaczono: '+d.length,'Cofnij',()=>{d.forEach(t=>{t.done=true;put(t)});render()});break}
-  case'clr':{const d=tasks.filter(t=>t.done&&lOf(t)===curL);d.forEach(t=>del(t.id));tasks=tasks.filter(t=>!d.includes(t));render();
-   toast('Usunięto odhaczone: '+d.length,'Cofnij',()=>{d.forEach(t=>{tasks.push(t);put(t)});render()});break}
  }});
 function calendar(){
  const y=calMonth.getFullYear(),m=calMonth.getMonth();
@@ -956,7 +943,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=32,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=33,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
