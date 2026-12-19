@@ -50,6 +50,7 @@ h1{font:700 38px/1 Caveat,cursive;margin:0}
 .lists{display:flex;gap:8px;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none}.lists::-webkit-scrollbar{display:none}
 .lt{flex:none;height:42px;padding:0 14px;border-radius:12px;background:var(--pinkSoft);color:var(--ink);font-size:17px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .lt[aria-pressed=true]{background:var(--pink);color:#fff}.lt small{font-size:15px;opacity:.8}.lt svg{width:18px;height:18px}
+.lt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-x}.lt.hold{transform:scale(.96);transition:transform .4s}.lt.drag{position:relative;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.25);transition:none}
 .lt.nw{background:var(--card);border:1px dashed var(--line);color:var(--pink)}
 .tag.lst{color:var(--pink)}
 main{padding:8px 12px calc(96px + env(safe-area-inset-bottom))}
@@ -357,9 +358,28 @@ function lEdit(id){cur=null;lEd={id};const nw=id===null,n=nw?0:tasks.filter(t=>l
  $('#sheet').innerHTML=`<h2>${nw?'Nowa lista':'Lista'}<button data-l="save">${nw?'Utwórz':'Gotowe'}</button></h2>
  <label class="f"><span>Nazwa listy</span><input class="zi" id="l-n" value="${nw?'':esc(lName(id))}" placeholder="np. Filo Rosso, Remont, Wyjazd" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
  ${nw?`<p class="hint" style="margin:0">Nowa lista wygląda i działa tak samo jak ${esc(LMAIN)}: ma swoje zadania i swoje filtry Wszystkie, Na dziś, Pilne i Ważne.</p>`
- :id?`<div class="row" style="margin-top:8px"><button class="btn del" data-l="del">${IC.trash}Usuń listę${n?' i '+n+' '+(n===1?'zadanie':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'zadania':'zadań'):''}</button></div>`
+ :id?`<div class="f"><span>Kolejność na pasku list</span><div class="row"><button class="btn" data-l="mv" data-d="-1">${IC.left}W lewo</button><button class="btn" data-l="mv" data-d="1">W prawo${IC.right}</button></div></div>
+ <div class="row" style="margin-top:8px"><button class="btn del" data-l="del">${IC.trash}Usuń listę${n?' i '+n+' '+(n===1?'zadanie':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'zadania':'zadań'):''}</button></div>`
  :'<p class="hint" style="margin:0">To lista główna. Możesz zmienić jej nazwę, ale nie da się jej usunąć.</p>'}`;
- $('#ov').classList.add('on');if(nw)setTimeout(()=>$('#l-n').focus(),50)}
+ $('#ov').classList.add('on');lMvSync();if(nw)setTimeout(()=>$('#l-n').focus(),50)}
+/* przesuwanie list na pasku: przytrzymaj nazwę listy ~0,4 s i przesuń palcem w bok (albo strzałki w okienku listy). Lista główna zostaje pierwsza */
+let lh=null,ld=null,lNoClick=0;
+function lPills(){return[...document.querySelectorAll('#lists [data-l=pick]')].filter(x=>x.dataset.id)}
+document.addEventListener('touchstart',e=>{const b=e.target.closest('#lists [data-l=pick]');if(!b||!b.dataset.id||e.touches.length>1)return;const t=e.touches[0];
+ clearTimeout(lh&&lh.t);b.classList.add('hold');lh={b,x:t.clientX,y:t.clientY,t:setTimeout(()=>{const H=lh;lh=null;if(!H)return;H.b.classList.remove('hold');H.b.classList.add('drag');ld={b:H.b,x:H.x};buzz()},HOLD)}},{passive:true});
+document.addEventListener('touchmove',e=>{const t=e.touches[0];
+ if(ld){e.preventDefault();const b=ld.b;b.style.transform='';const r=b.getBoundingClientRect(),want=r.left+(t.clientX-ld.x);const ps=lPills(),i=ps.indexOf(b);
+  const p=ps[i-1],n=ps[i+1];
+  if(p){const pr=p.getBoundingClientRect();if(want<pr.left+pr.width/2){b.parentNode.insertBefore(b,p);ld.x+=b.getBoundingClientRect().left-r.left}}
+  if(n){const nr=n.getBoundingClientRect();if(want+r.width>nr.left+nr.width/2){b.parentNode.insertBefore(n,b);ld.x+=b.getBoundingClientRect().left-r.left}}
+  b.style.transform=`translateX(${t.clientX-ld.x}px)`;const bar=$('#lists');if(t.clientX<40)bar.scrollLeft-=8;else if(t.clientX>innerWidth-40)bar.scrollLeft+=8;return}
+ if(lh&&(Math.abs(t.clientX-lh.x)>SLOP||Math.abs(t.clientY-lh.y)>SLOP)){clearTimeout(lh.t);lh.b.classList.remove('hold');lh=null}},{passive:false});
+function lDragEnd(){if(lh){clearTimeout(lh.t);lh.b.classList.remove('hold');lh=null}if(!ld)return;const ids=lPills().map(x=>x.dataset.id);ld=null;lNoClick=Date.now();
+ LISTS.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));lSaveAll();render()}
+document.addEventListener('touchend',lDragEnd);document.addEventListener('touchcancel',lDragEnd);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('#lists'))e.preventDefault()});
+document.addEventListener('click',e=>{if(Date.now()-lNoClick<400&&e.target.closest('#lists')){e.stopPropagation();e.preventDefault()}},true);
+function lMvSync(){const i=LISTS.findIndex(l=>l.id===(lEd&&lEd.id));document.querySelectorAll('[data-l=mv]').forEach(b=>b.disabled=i<0||(+b.dataset.d<0?i===0:i===LISTS.length-1))}
 function lClose(){lEd=null;$('#ov').classList.remove('on');render()}
 function lSave(){if(!lEd)return;const v=$('#l-n').value.trim(),id=lEd.id;
  if(id===null){if(!v){$('#l-n').focus();toast('Wpisz nazwę listy');return}const l={id:uid(),name:v};LISTS.push(l);curL=l.id;view='list';lSaveAll();lClose();scrollTo(0,0);
@@ -371,6 +391,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b
  switch(b.dataset.l){
   case'pick':{const id=b.dataset.id;if(id===curL){lEdit(id);break}curL=id;lSaveAll();render();scrollTo(0,0);break}
   case'new':lEdit(null);break;
+  case'mv':{const i=LISTS.findIndex(l=>l.id===lEd.id),j=i+ +b.dataset.d;if(i<0||j<0||j>=LISTS.length)break;const [l]=LISTS.splice(i,1);LISTS.splice(j,0,l);lSaveAll();render();lMvSync();const pb=document.querySelector('[data-l=pick][aria-pressed=true]');pb&&pb.scrollIntoView({inline:'center',block:'nearest'});break}
   case'save':lSave();break;
   case'del':{if(!b.dataset.sure){b.dataset.sure='1';b.lastChild.textContent=' Na pewno? Stuknij jeszcze raz';break}
    const id=lEd.id,i=LISTS.findIndex(l=>l.id===id),l=LISTS[i],gone=tasks.filter(t=>t.list===id);LISTS.splice(i,1);curL='';lSaveAll();
@@ -943,7 +964,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=33,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=34,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
