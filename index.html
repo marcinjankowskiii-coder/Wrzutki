@@ -699,19 +699,30 @@ function zRemember(name,cat){const k=znorm(name);const h=Z.hist[k]||{n:0};h.n++;
 const ZSPL=/[;\n]+|(?<!\d),|,(?!\d)/;
 /* każdy produkt ma części: {s:'hand'|id przepisu, q:ilość}; ilość na liście to ich suma */
 function zP(i){if(!Array.isArray(i.parts))i.parts=[{s:'hand',q:i.qty||''}];return i.parts}
-function zNum(q){q=String(q||'').trim().replace(/^x\s*/i,'');if(!q)return{n:1,u:''};const m=q.match(/^(\d+(?:[.,]\d+)?)(?:\s*[–—-]\s*(\d+(?:[.,]\d+)?))?\s*(.*)$/);if(!m)return null;
- /* "3–4 szt." liczymy jako 4; "1 duża", "2 szt." to sztuki; ząbki czosnku razem */
- let u=m[3].toLowerCase().replace(/\.$/,''),pc=false;if(/^(?:szt|sztuk[ai]?|x|duż[aey]|dużych|mał[aey]|małych|średni[aeo]?|średnich)$/.test(u)){u='';pc=true}
- if(u==='opak')u='op';if(/^ząb(?:ek|ki|ków)$/.test(u))u='ząbki';return{n:parseFloat((m[2]||m[1]).replace(',','.')),u,pc}}
-function zQty(i){const ps=zP(i);if(ps.length===1)return ps[0].q||'';const nn=ps.map(p=>zNum(p.q));
- const FAM={g:['kg',.001],dag:['kg',.01],kg:['kg',1],ml:['l',.001],l:['l',1]};
- if(nn.every(x=>x&&FAM[x.u])&&nn.every(x=>FAM[x.u][0]===FAM[nn[0].u][0])&&!nn.every(x=>x.u===nn[0].u)){const base=FAM[nn[0].u][0];let t=nn.reduce((a,x)=>a+x.n*FAM[x.u][1],0);
-  const sm=base==='kg'?'g':'ml';const out=t>=1?[Math.round(t*100)/100,base]:[Math.round(t*1000),sm];return String(out[0]).replace('.',',')+' '+out[1]}
- if(nn.every(x=>x&&x.u===nn[0].u)){const t=Math.round(nn.reduce((a,x)=>a+x.n,0)*100)/100;return String(t).replace('.',',')+(nn[0].u?' '+nn[0].u:nn.some(x=>x.pc)?' szt.':'')}
- return ps.map(p=>p.q||'1').join(' + ')}
+/* odmiana jednostek kuchennych: [1, 2–4 i ułamki, 5+] */
+const ZUF={'łyżki':['łyżka','łyżki','łyżek'],'łyżeczki':['łyżeczka','łyżeczki','łyżeczek'],'szklanki':['szklanka','szklanki','szklanek'],'butelki':['butelka','butelki','butelek'],'puszki':['puszka','puszki','puszek'],'ząbki':['ząbek','ząbki','ząbków'],'garście':['garść','garście','garści'],'szczypty':['szczypta','szczypty','szczypt'],'pęczki':['pęczek','pęczki','pęczków'],'główki':['główka','główki','główek'],'kostki':['kostka','kostki','kostek'],'opakowania':['opakowanie','opakowania','opakowań'],'słoiki':['słoik','słoiki','słoików'],'paczki':['paczka','paczki','paczek'],'torebki':['torebka','torebki','torebek'],'plastry':['plaster','plastry','plastrów'],'liście':['liść','liście','liści'],'kromki':['kromka','kromki','kromek']};
+const ZUA={};for(const[b,f]of Object.entries(ZUF))f.forEach(x=>ZUA[x]=b);
+function zForm(n,b){const f=ZUF[b];if(!f)return b;if(n===1)return f[0];if(n%1)return f[1];const d=n%10,t=n%100;return d>=2&&d<=4&&(t<12||t>14)?f[1]:f[2]}
+/* "300 g (150 g do blatów…" liczymy jako 300 g: liczy się liczba i pierwsze słowo */
+function zNum(q){q=String(q||'').trim().replace(/^x\s*/i,'');if(!q)return{n:1,u:'',e:true};const m=q.match(/^(\d+(?:[.,]\d+)?)(?:\s*[–—-]\s*(\d+(?:[.,]\d+)?))?\s*([^\s(),;]*)/);if(!m)return null;
+ /* "3–4 szt." liczymy jako 4; "1 duża", "2 szt." to sztuki */
+ let u=m[3].toLowerCase().replace(/\.$/,''),pc=false;if(u&&/^(?:szt|sztuk[ai]?|x|duż[aey]|dużych|mał[aey]|małych|średni[aeo]?|średnich)$/.test(u)){u='';pc=true}
+ if(u==='opak')u='op';if(/^ząb(?:ek|ki|ków)$/.test(u))u='ząbki';if(ZUA[u])u=ZUA[u];return{n:parseFloat((m[2]||m[1]).replace(',','.')),u,pc}}
+/* suma części: gramy z kilogramami, łyżki z łyżkami, sztuki ze sztukami; reszta (np. "do smaku") raz na końcu */
+function zQty(i){const ps=zP(i);if(ps.length===1)return ps[0].q||'';
+ const FAM={g:['kg',.001],dag:['kg',.01],kg:['kg',1],ml:['l',.001],l:['l',1]};const grp=new Map(),txt=[];let pc=false,emp=0;
+ for(const p of ps){const x=zNum(p.q);if(!x){const t=String(p.q).trim();if(!txt.includes(t))txt.push(t);continue}if(x.e){emp++;continue}
+  const f=FAM[x.u],k=f?f[0]:x.u;if(x.pc)pc=true;grp.set(k,(grp.get(k)||0)+(f?x.n*f[1]:x.n))}
+ if(emp&&grp.has(''))grp.set('',grp.get('')+emp);
+ const r2=v=>Math.round(v*100)/100,sh=v=>String(r2(v)).replace('.',',');
+ const out=[...grp].sort((a,b)=>(FAM[b[0]]?1:0)-(FAM[a[0]]?1:0)).map(([k,t])=>FAM[k]?(t>=1?sh(t)+' '+k:Math.round(t*1000)+' '+(k==='kg'?'g':'ml')):sh(t)+(k?' '+zForm(r2(t),k):pc?' szt.':''));
+ return out.concat(txt).join(' + ')}
+/* przecinki w nawiasach nie dzielą produktu: "cukier 300 g (150 g do blatów, 150 g do kremu)" */
+function zSplit(s){let d=0,o='';for(const c of String(s)){if(c==='\n')d=0;else if(c==='(')d++;else if(c===')'&&d)d--;o+=d&&(c===','||c===';')?'\u0001':c}
+ return o.split(ZSPL).map(x=>x.replace(/\u0001/g,','))}
 function zFix(i){i.qty=zQty(i)}
 function zAdd(txt,src){let n=0;src=src||'hand';
- for(const p of txt.split(ZSPL).map(s=>s.trim()).filter(Boolean)){const{name,qty}=zParse(p);if(!name)continue;n++;
+ for(const p of zSplit(txt).map(s=>s.trim()).filter(Boolean)){const{name,qty}=zParse(p);if(!name)continue;n++;
   const ex=Z.items.find(i=>!i.done&&znorm(i.name)===znorm(name));
   if(ex){const ps=zP(ex),k=ps.find(x=>x.s===src);if(k){if(src==='hand'&&qty)k.q=qty}else ps.push({s:src,q:qty});zFix(ex);continue}
   const old=Z.items.find(i=>i.done&&znorm(i.name)===znorm(name));
@@ -752,7 +763,7 @@ function zSug(){const q=view==='shop'?znorm($('#q').value):'';const last=znorm(q
  return h.length?`<span>${last?'Pasuje:':'Często:'}</span>`+h.map(x=>`<button data-z="sug" data-n="${esc(x.name)}">+ ${esc(x.name)}</button>`).join(''):''}
 function zRow(i){return `<li class="z${i.done?' done':''}"><button class="zc" data-z="tog" data-id="${i.id}" aria-label="${i.done?'Odznacz':'Odhacz'} ${esc(i.name)}"><span>${IC.check}</span></button>
  <button class="zb" data-z="ed" data-id="${i.id}"><span class="zn">${esc(i.name)}${i.qty?`<b>${esc(i.qty)}</b>`:''}</span>${i.note?`<span class="zt">${esc(i.note)}</span>`:''}</button></li>`}
-const zIng=r=>String(r.ing||'').split(ZSPL).map(s=>s.trim().replace(/^[-•*–—]\s*/,'').replace(/\s*[–—-]\s*$/,'')).filter(Boolean);
+const zIng=r=>zSplit(r.ing||'').map(s=>s.trim().replace(/^[-•*–—]\s*/,'').replace(/\s*[–—-]\s*$/,'')).filter(Boolean);
 const ZKIND=[['obiad','Obiady',[]],['zupa','Zupy',['zupa','zupy','barszcz','rosół','rosol','żurek','zurek','krem z','kapuśniak','kapusniak','krupnik','ogórkowa','ogorkowa','pomidorowa','grochówka','grochowka','flaki','chłodnik','chlodnik','bulion','szczawiowa','grzybowa','kalafiorowa','brokułowa','zalewajka']],
  ['ciasto','Ciasta i desery',['ciasto','ciasta','sernik','szarlotk','makowiec','piernik','babka','babki','tort','muffin','ciastk','deser','brownie','gofr','pączk','paczk','faworki','chrust','keks','drożdżówk','kruche','budyń','budyn','galaretk','placek','tiramisu','beza','bezy','kremówk','rogal','pierniczk','kutia','strucl']],
  ['salatka','Sałatki i surówki',['sałatk','salatk','surówk','surowk','coleslaw']],
@@ -815,7 +826,7 @@ function zImport(txt){const out=[];let curR=null;
   const bullet=l.match(/^(?:[-•*–]|\d+[.)])\s*(.+)$/);
   if(bullet&&curR){curR.ing.push(bullet[1].trim());continue}
   const m=l.match(/^([^:]{2,60}):\s*(.*)$/);
-  if(m){curR={name:m[1].replace(/^(?:[-•*–]|\d+[.)])\s*/,'').trim(),ing:m[2]?m[2].split(ZSPL).map(x=>x.trim().replace(/\.$/,'')).filter(Boolean):[]};out.push(curR);continue}
+  if(m){curR={name:m[1].replace(/^(?:[-•*–]|\d+[.)])\s*/,'').trim(),ing:m[2]?zSplit(m[2]).map(x=>x.trim().replace(/\.$/,'')).filter(Boolean):[]};out.push(curR);continue}
   if(curR&&curR.ing.length&&!bullet){curR.ing.push(l);continue}
   curR={name:l.replace(/^(?:[-•*–]|\d+[.)])\s*/,'').replace(/:$/,'').trim(),ing:[]};out.push(curR)}
  let nw=0,up=0;for(const r of out){if(!r.ing.length||r.name.length>60)continue;const name=r.name.charAt(0).toUpperCase()+r.name.slice(1),ing=r.ing.join('\n');
@@ -981,7 +992,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&zWant&&!z
    Lista jest w pliku nowosci.json. PRZY KAŻDEJ AKTUALIZACJI: dopisz nowy wpis NA GÓRZE
    (v = ten sam numer co wrzutki-vN w sw.js, i ustaw tu NV na ten numer), data i 1–3 krótkie punkty.
    Chmurka „Dostępna nowa wersja” i podpowiedź po odświeżeniu pokażą te punkty same. */
-const NV=35,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
+const NV=36,NK='wrzutki-nowosci-widziane';let NOWOSCI=null;
 async function news(fresh){try{const r=await fetch('nowosci.json',fresh?{cache:'no-store'}:{});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}return null}
 const short=n=>n.p.join(' · ');
 $('#ver').textContent='v'+NV;
